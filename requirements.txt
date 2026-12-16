@@ -1,0 +1,27 @@
+# --- Framework web ---
+Django==6.1.4
+django-ratelimit==4.1.0
+mysqlclient
+
+# --- Motor de predicción ---
+# Mismas versiones con las que se validó el sistema Flask original
+# (proyecto_tesis/sistema_prediccion_inventario/requirements.txt), para que
+# los cálculos de Pandas / scikit-learn / statsmodels / XGBoost den
+# exactamente los mismos resultados.
+numpy==2.5.2
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.0
+statsmodels==0.15.0
+patsy==1.0.3
+formulaic==1.2.2
+xgboost==3.4.1
+matplotlib==3.11.1
+joblib==1.5.3
+threadpoolctl==3.6.0
+python-dateutil==2.9.0.post0
+tzdata==2026.3
+
+# --- Tests ---
+pytest==9.1.1
+pytest-django

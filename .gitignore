@@ -1,0 +1,19 @@
+﻿# Entornos virtuales
+venv/
+.venv/
+
+# Archivos compilados de Python y caché de tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Base de datos local, variables secretas y archivos generados
+db.sqlite3
+.env
+media/
+staticfiles/
+
+# Configuración local del editor
+.vscode/
+.idea/
