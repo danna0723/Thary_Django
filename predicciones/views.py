@@ -26,10 +26,15 @@ from predicciones.services.almacenamiento import (
     guardar_csv_subido,
     rutas_resultado,
 )
+from predicciones.presentacion import (
+    contexto_calendario,
+    contexto_dashboard,
+    contexto_desarrollo,
+    contexto_inventario,
+    contexto_presupuesto,
+)
 from predicciones.services.persistencia import cargar_ultima_corrida, guardar_resultado
 from predicciones.services.prediccion.combinacion import evaluar_combinacion
-from predicciones.services.prediccion.pronostico_futuro import HORIZONTE_MESES_DEFAULT
-from predicciones.services.prediccion.reposicion import DIAS_POR_MES
 from predicciones.services.sistema_prediccion import ejecutar_sistema
 from usuarios.decorators import admin_required
 
@@ -70,13 +75,13 @@ def pantalla_sin_datos(request):
     if request.user.es_admin:
         messages.info(request, "Todavía no has subido ningún archivo. Sube un CSV primero.")
         return redirect("predicciones:index")
-    return render(request, "sin_datos.html")
+    return render(request, "predicciones/sin_datos.html")
 
 
 @admin_required
 @require_GET
 def index(request):
-    return render(request, "index.html", {"max_upload_mb": settings.MAX_UPLOAD_MB})
+    return render(request, "predicciones/index.html", {"max_upload_mb": settings.MAX_UPLOAD_MB})
 
 
 @admin_required
@@ -162,11 +167,10 @@ def desarrollo(request):
         return redirect("predicciones:index")
 
     filas_combinacion, detalle_combinacion = evaluar_combinacion(resultado["predicciones"])
-    return render(request, "desarrollo.html", {
-        "r": resultado,
-        "filas_combinacion": filas_combinacion,
-        "detalle_combinacion": detalle_combinacion,
-    })
+    return render(
+        request, "predicciones/desarrollo.html",
+        contexto_desarrollo(resultado, filas_combinacion, detalle_combinacion),
+    )
 
 
 @login_required
@@ -177,12 +181,7 @@ def dashboard(request):
     if resultado is None:
         return pantalla_sin_datos(request)
 
-    # Productos que no entraron al pronóstico (historial menor a 4 meses).
-    con_pronostico = {p["producto_id"] for p in resultado["pronostico_pivot"]}
-    productos_excluidos = [
-        s for s in resultado.get("segmentacion", []) if s["producto_id"] not in con_pronostico
-    ]
-    return render(request, "dashboard.html", {"r": resultado, "productos_excluidos": productos_excluidos})
+    return render(request, "predicciones/dashboard.html", contexto_dashboard(resultado))
 
 
 def _entero_o_none(valor):
@@ -256,7 +255,10 @@ def presupuesto(request):
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
-    return render(request, "presupuesto.html", {"r": resultado, "pedidos": cargar_pedidos(empresa)})
+    return render(
+        request, "predicciones/presupuesto.html",
+        contexto_presupuesto(resultado, cargar_pedidos(empresa)),
+    )
 
 
 @login_required
@@ -269,24 +271,7 @@ def calendario(request):
     if resultado is None:
         return pantalla_sin_datos(request)
 
-    horizonte_meses = resultado.get("horizonte_meses") or HORIZONTE_MESES_DEFAULT
-    limite_dias = horizonte_meses * DIAS_POR_MES
-
-    eventos = [
-        {
-            "fecha": fila["fecha_estimada_pedido"],
-            "producto_id": fila["producto_id"],
-            "nombre_producto": fila.get("nombre_producto"),
-            "categoria": fila.get("categoria"),
-            "cantidad": fila.get("cantidad_sugerida_pedido"),
-            "costo": fila.get("costo_estimado_pedido"),
-            "proveedor": fila.get("proveedor_principal"),
-            "urgente": fila["ordenar"] == "SI",
-        }
-        for fila in resultado["reorder"]
-        if fila.get("fecha_estimada_pedido") and (fila.get("dias_para_pedido") or 0) <= limite_dias
-    ]
-    return render(request, "calendario.html", {"r": resultado, "eventos": eventos})
+    return render(request, "predicciones/calendario.html", contexto_calendario(resultado))
 
 
 @login_required
@@ -296,7 +281,7 @@ def inventario(request):
     resultado = cargar_ultimo_resultado(_empresa(request))
     if resultado is None:
         return pantalla_sin_datos(request)
-    return render(request, "inventario.html", {"r": resultado})
+    return render(request, "predicciones/inventario.html", contexto_inventario(resultado))
 
 
 @login_required
@@ -325,7 +310,7 @@ def pedido(request):
     confirmados.sort(key=lambda f: f.get("fecha_hora") or "", reverse=True)
 
     movimientos = list(reversed(cargar_movimientos(empresa)))
-    return render(request, "pedido.html", {
+    return render(request, "predicciones/pedido.html", {
         "r": resultado, "pendientes": pendientes,
         "confirmados": confirmados, "movimientos": movimientos,
     })

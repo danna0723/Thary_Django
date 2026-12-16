@@ -5,10 +5,8 @@ import pytest
 from predicciones.services import almacenamiento
 
 
-@pytest.fixture(autouse=True)
-def raices_temporales(settings, tmp_path):
-    settings.UPLOADS_DIR = tmp_path / "uploads"
-    settings.RESULTADOS_DIR = tmp_path / "resultados"
+# Carpetas de uploads/resultados en tmp_path (fixture del conftest raíz).
+pytestmark = pytest.mark.usefixtures("media_tmp")
 
 
 def test_carpetas_aisladas_por_empresa_hex(empresa, otra_empresa, settings):

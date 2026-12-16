@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+{% load static formato %}
+
+{% block titulo %}Presupuesto y costos{% endblock %}
+{% block encabezado %}Presupuesto y costos{% endblock %}
+{% block titulo_pagina %}Reposición, presupuesto y costos{% endblock %}
+{% block subtitulo_pagina %}
+Qué productos hay que pedir ya, cuánto va a costar y cómo se compara contra tu presupuesto disponible.
+{% endblock %}
+
+{% block contenido %}
+
+<p class="text-muted small">
+    Esta pantalla calcula los costos del inventario (pedidos, almacenamiento y ruptura) a
+    partir de los datos del archivo subido. Pasa el mouse sobre
+    <i class="fa fa-question-circle"></i> en los encabezados de la tabla de abajo para ver el
+    detalle de cada concepto.
+</p>
+{% if r.presupuesto_capital_trabajo %}
+<p class="text-muted small">
+    <strong>Presupuesto</strong>: la cantidad sugerida a pedir respeta un presupuesto total
+    de <strong>${{ r.presupuesto_capital_trabajo|moneda }}</strong>. Se asigna primero a los
+    productos con alerta de pedido y después a los más urgentes; lo que no alcanza aparece como
+    "sin cubrir" en la tabla. Cambia este monto subiendo el archivo de nuevo con otro valor en el
+    formulario.
+</p>
+{% endif %}
+{% if alertas and r.costo_total_pedidos_urgentes %}
+<div class="alert alert-info">
+    Costo estimado de hacer estos {{ alertas|length }} pedidos ahora:
+    <strong>${{ r.costo_total_pedidos_urgentes|moneda }}</strong>
+    {% if r.presupuesto_capital_trabajo %}
+    (de un presupuesto total de ${{ r.presupuesto_capital_trabajo|moneda }})
+    {% endif %}
+</div>
+{% endif %}
+{% if mostrar_aviso_presupuesto %}
+<div class="alert alert-warning">
+    <strong>{{ n_urgentes_sin_presupuesto }} pedido(s) urgente(s) sin presupuesto</strong>
+    y {{ n_urgentes_parciales }} cubierto(s) solo en parte.
+    Para pedir todo lo que hoy está en alerta (productos con costo conocido) hacen falta
+    <strong>${{ costo_ideal_total|moneda }}</strong>; el presupuesto disponible es
+    ${{ r.presupuesto_capital_trabajo|moneda }}.
+</div>
+{% endif %}
+{% if ruptura_alertas %}
+<div class="alert alert-danger">
+    <i class="fa fa-exclamation-triangle"></i>
+    Si estos {{ ruptura_alertas|length }} producto(s) no se piden a tiempo, se estima que se
+    dejaría de ganar hasta <strong>${{ costo_ruptura_total|moneda }}</strong> en
+    margen durante el tiempo que tarde en llegar el siguiente pedido.
+</div>
+{% endif %}
+
+{% if alertas or proximos %}
+<div class="row sameheight-container">
+    <div class="col-12 col-md-5">
+        <div class="card sameheight-item">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">¿Qué tabla quieres ver?</h3>
+                </div>
+                <div class="selector-tabla-presupuesto">
+                    <button type="button" class="selector-tabla-btn activo" data-panel="panel-alertas">
+                        <i class="fa fa-exclamation-triangle"></i>
+                        <span>Puntos de reposición y alertas</span>
+                        <span class="badge badge-danger">{{ alertas|length }}</span>
+                    </button>
+                    <button type="button" class="selector-tabla-btn" data-panel="panel-proximos">
+                        <i class="fa fa-calendar"></i>
+                        <span>Próximos pedidos (90 días)</span>
+                        <span class="badge badge-info">{{ proximos|length }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% if top_costos_chart %}
+    <div class="col-12 col-md-7">
+        <div class="card sameheight-item">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">Costo estimado por producto (top {{ top_costos_chart|length }})</h3>
+                </div>
+                <div class="chart" id="grafica-top-costos" style="height: 260px;"></div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div id="panel-alertas" class="panel-tabla-presupuesto">
+    <div class="title-block">
+        <h2 class="title">Puntos de reposición y alertas</h2>
+        <p class="title-description">
+            Combina el pronóstico de demanda con el inventario actual y el tiempo de entrega de
+            cada proveedor para avisar qué productos hay que pedir ya.
+            {% if r.reorder %}
+            <strong>{{ alertas|length }} de {{ r.reorder|length }}</strong> productos necesitan pedido ahora.
+            {% endif %}
+        </p>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-block">
+                    {% if alertas %}
+                <div class="toggle-decimales" data-target="tabla-alertas">
+                    <span class="toggle-decimales-etiqueta">Cantidades:</span>
+                    <button type="button" class="toggle-decimales-btn activo" data-modo="decimales">Decimales</button>
+                    <button type="button" class="toggle-decimales-btn" data-modo="enteros">Enteros</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover tabla-buscable" id="tabla-alertas">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>Proveedor</th>
+                                <th>Inventario actual</th>
+                                <th>
+                                    Stock de seguridad
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Colchón extra de inventario para no quedarse sin stock si la
+                                            demanda o el proveedor se retrasan de lo esperado.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Punto de reorden
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Nivel de inventario en el que hay que volver a pedir: demanda
+                                            esperada durante el tiempo de entrega del proveedor, más el
+                                            stock de seguridad.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Tiempo de entrega del proveedor
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Cuánto tarda en llegar un pedido. Si falta este dato, se
+                                            asumen unas 2 semanas.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Cantidad sugerida a pedir
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                             La cantidad ideal depende de la regla indicada debajo de cada
+                                             valor: EOQ solo si hay costo de pedido y de mantenimiento
+                                             (no están en el archivo clínico); si no, lo que falta para
+                                             llegar al punto de reorden; o un mes de demanda si el inventario
+                                             ya está en el punto de reorden. Luego se ajusta al presupuesto
+                                             disponible, según la prioridad (ver la columna Presupuesto).
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Cobertura después de la entrega
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Meses de demanda que alcanza el stock que queda cuando llega el
+                                            pedido, más la cantidad que sí se puede comprar. Si el stock se
+                                            agota antes de que llegue el pedido, se marca aparte.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Presupuesto
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Si el dinero alcanza para la cantidad ideal, el pedido está
+                                            completo. Si alcanza solo en parte, o no alcanza, se muestra
+                                            cuánto queda sin cubrir.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Costo estimado del pedido
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Cantidad sugerida a pedir multiplicada por el costo unitario
+                                            del producto.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>
+                                    Riesgo si no se pide
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo ayuda-tooltip-derecha">
+                                            Costo de ruptura (<em>stockout</em>): lo que se dejaría de
+                                            ganar si el producto se agota antes del próximo pedido,
+                                            estimado con el margen por unidad y la demanda esperada en
+                                            ese tiempo.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in alertas %}
+                            <tr class="table-danger">
+                                <td>
+                                    {{ fila.producto_id }}
+                                    {% if fila.nombre_producto %}
+                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.categoria %}
+                                    <span class="badge badge-info">{{ fila.categoria }}</span>
+                                    {% else %}
+                                    <span class="badge badge-light text-muted">Sin categoría</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.proveedor_principal %}
+                                    {{ fila.proveedor_principal }}
+                                    {% if fila.proveedor_alterno %}
+                                    <small class="d-block text-muted">Alterno: {{ fila.proveedor_alterno }}</small>
+                                    {% endif %}
+                                    {% else %}
+                                    <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.inventario_actual is not None %}
+                                    <span class="valor-num" data-valor="{{ fila.inventario_actual }}">{{ fila.inventario_actual }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    <span class="valor-num" data-valor="{{ fila.stock_seguridad }}">{{ fila.stock_seguridad }}</span>
+                                    {% if fila.estado_error_historico == "no disponible" %}
+                                    <small class="d-block text-danger" title="El producto no tiene backtest: el stock usa el desvío del pronóstico, no un error medido.">sin error histórico</small>
+                                    {% elif fila.estado_error_historico == "medido en cero" %}
+                                    <small class="d-block text-muted" title="El error de backtest fue 0; con pocos meses de prueba suele indicar muestra insuficiente.">error histórico 0</small>
+                                    {% endif %}
+                                </td>
+                                <td><span class="valor-num" data-valor="{{ fila.punto_reorden }}">{{ fila.punto_reorden }}</span></td>
+                                <td>{{ fila.lead_time_semanas }} semana(s)</td>
+                                <td>
+                                    <strong class="text-primary">
+                                        {% if fila.cantidad_sugerida_pedido is not None %}
+                                        <span class="valor-num" data-valor="{{ fila.cantidad_sugerida_pedido }}">{{ fila.cantidad_sugerida_pedido }}</span>
+                                        {% else %}-{% endif %}
+                                    </strong>
+                                    {% if fila.regla_cantidad %}
+                                    <small class="d-block text-muted" title="Regla con la que se calculó la cantidad ideal de este producto.">{{ fila.regla_cantidad }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.cobertura_despues_entrega_meses is not None %}
+                                    {{ fila.cobertura_despues_entrega_meses }} mes(es)
+                                    {% else %}—{% endif %}
+                                    {% if fila.riesgo_ruptura_durante_entrega == "SI" %}
+                                    <span class="badge badge-danger d-block mt-1">Se agota antes de la entrega</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.estado_presupuesto == "completo" %}
+                                    <span class="badge badge-success">Completo</span>
+                                    {% elif fila.estado_presupuesto == "parcial" %}
+                                    <span class="badge badge-warning">Parcial</span>
+                                    <small class="d-block text-muted">
+                                        Sin cubrir: {{ fila.cantidad_sin_cubrir }} unid.
+                                        (${{ fila.costo_sin_cubrir|moneda }})
+                                    </small>
+                                    {% elif fila.estado_presupuesto == "sin presupuesto" %}
+                                    <span class="badge badge-danger">Sin presupuesto</span>
+                                    <small class="d-block text-muted">
+                                        Sin cubrir: {{ fila.cantidad_sin_cubrir }} unid.
+                                        (${{ fila.costo_sin_cubrir|moneda }})
+                                    </small>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>{% if fila.costo_estimado_pedido is not None %}${{ fila.costo_estimado_pedido|moneda }}{% else %}—{% endif %}</td>
+                                <td>
+                                    {% if fila.costo_ruptura_estimado is not None %}
+                                    <span class="text-danger">${{ fila.costo_ruptura_estimado|moneda }}</span>
+                                    {% else %}
+                                    <span class="text-muted" title="Falta la columna Precio en el archivo">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.ya_confirmado %}
+                                    <span class="badge badge-success"><i class="fa fa-check"></i> Confirmado</span>
+                                    <small class="d-block text-muted">{{ fila.ya_confirmado.usuario }}</small>
+                                    {% else %}
+                                    <form method="post" action="{% url 'predicciones:pedido_confirmar' %}" class="accion-confirmar-pedido">
+                                        <input type="hidden" name="confirmar" value="{{ fila.producto_id }}">
+                                        {% if fila.proveedor_principal or fila.proveedor_alterno %}
+                                        <select name="proveedor_{{ fila.producto_id }}" class="form-control form-control-sm">
+                                            {% if fila.proveedor_principal %}
+                                            <option value="{{ fila.proveedor_principal }}">{{ fila.proveedor_principal }}</option>
+                                            {% endif %}
+                                            {% if fila.proveedor_alterno %}
+                                            <option value="{{ fila.proveedor_alterno }}">{{ fila.proveedor_alterno }} (alt.)</option>
+                                            {% endif %}
+                                        </select>
+                                        {% endif %}
+                                        <button type="submit" class="btn btn-primary btn-sm">
+                                            <i class="fa fa-check"></i> Confirmar
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                    {% else %}
+                    <p class="text-muted">Ningún producto necesita reposición por ahora, según el inventario y el pronóstico actuales.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="panel-proximos" class="panel-tabla-presupuesto" hidden>
+    <div class="title-block">
+        <h2 class="title">Próximos pedidos (siguientes 90 días)</h2>
+        <p class="title-description">
+            Fecha estimada en la que cada producto va a llegar a su punto de reorden, calculada
+            a partir del inventario actual y el ritmo de consumo pronosticado — todavía no hay que
+            pedirlos, pero conviene tenerlos en el radar.
+        </p>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-block">
+                    {% if proximos %}
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover tabla-buscable">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>
+                                    Fecha estimada de pedido
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Fecha en la que el inventario llegaría al punto de reorden,
+                                            asumiendo que se consume al ritmo promedio pronosticado.
+                                        </span>
+                                    </span>
+                                </th>
+                                <th>Días restantes</th>
+                                <th>Inventario actual</th>
+                                <th>
+                                    Punto de reorden
+                                    <span class="ayuda-icono" tabindex="0">
+                                        <i class="fa fa-question-circle"></i>
+                                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                                            Nivel de inventario en el que hay que volver a pedir: demanda
+                                            esperada durante el tiempo de entrega del proveedor, más el
+                                            stock de seguridad.
+                                        </span>
+                                    </span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in proximos %}
+                            <tr>
+                                <td>
+                                    {{ fila.producto_id }}
+                                    {% if fila.nombre_producto %}
+                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.categoria %}
+                                    <span class="badge badge-info">{{ fila.categoria }}</span>
+                                    {% else %}
+                                    <span class="badge badge-light text-muted">Sin categoría</span>
+                                    {% endif %}
+                                </td>
+                                <td><strong class="text-primary">{{ fila.fecha_estimada_pedido }}</strong></td>
+                                <td>{{ fila.dias_para_pedido }}</td>
+                                <td>{{ fila.inventario_actual|default_if_none:"—" }}</td>
+                                <td>{{ fila.punto_reorden }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                    {% else %}
+                    <p class="text-muted">Ningún producto va a necesitar reposición en los próximos 90 días, según el ritmo de consumo pronosticado.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <p class="text-muted small">
+        La fecha de pedido es una estimación lineal (asume que se consume al ritmo promedio
+        pronosticado); no anticipa picos puntuales de demanda dentro del mes.
+    </p>
+</div>
+
+<p class="text-muted small">
+    <a href="{% url 'predicciones:desarrollo' %}">Ver el detalle técnico de cómo se calculó este pronóstico &rarr;</a>
+</p>
+
+{% if top_costos_chart %}
+{{ top_costos_chart|json_script:"datos-top-costos" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Gráfico de pastel (Morris.Donut — esta librería no tiene un tipo
+    // "Pie" aparte, el Donut es su versión de gráfico de torta/pastel)
+    // con una porción por cada uno de los productos con mayor costo
+    // estimado de pedido.
+    Morris.Donut({
+        element: 'grafica-top-costos',
+        data: JSON.parse(document.getElementById("datos-top-costos").textContent),
+        resize: true,
+        formatter: function (y) { return "$" + Math.round(y).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); },
+        labelColor: document.documentElement.getAttribute("data-theme") === "light" ? "#000000" : "#ffffff"
+    });
+});
+</script>
+{% endif %}
+
+{% if alertas or proximos %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Selector "¿Qué tabla quieres ver?": muestra un panel a la vez
+    // (alertas o próximos pedidos) — las dos tablas ya vienen
+    // renderizadas desde el servidor, esto solo cambia cuál se ve.
+    var botones = document.querySelectorAll(".selector-tabla-btn");
+    var paneles = document.querySelectorAll(".panel-tabla-presupuesto");
+    botones.forEach(function (boton) {
+        boton.addEventListener("click", function () {
+            botones.forEach(function (b) { b.classList.remove("activo"); });
+            boton.classList.add("activo");
+            paneles.forEach(function (panel) { panel.hidden = panel.id !== boton.dataset.panel; });
+        });
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

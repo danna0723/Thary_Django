@@ -152,6 +152,20 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# En producción (DEBUG=False) los estáticos llevan hash en el nombre
+# (style.abc123.css) para que el navegador no use versiones viejas en caché;
+# requiere haber corrido collectstatic. En desarrollo se sirven tal cual.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "core.storage.ManifestStaticFilesStorageTolerante"
+        ),
+    },
+}
+
 # Archivos de cada empresa (CSV subidos y artefactos del pipeline). Una
 # subcarpeta por empresa, con el UUID en hexadecimal (mismo formato de 32
 # caracteres que usaba Flask en app/uploads/ y app/resultados/). MEDIA_URL

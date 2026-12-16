@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Subir archivo — Sistema de Predicción de Demanda e Inventario{% endblock %}
+{% block encabezado %}Subir archivo{% endblock %}
+{% block titulo_pagina %}Sistema de Predicción de Demanda e Inventario{% endblock %}
+{% block subtitulo_pagina %}Sube tu archivo CSV de ventas para generar el pronóstico.{% endblock %}
+
+{% block contenido %}
+<div class="row" id="fila-subir">
+    <div class="col-12 col-lg-6" id="col-subir">
+        <div class="card upload-card">
+            <div class="card-block">
+                <form action="{% url 'predicciones:procesar' %}" method="post" enctype="multipart/form-data" id="form-subir" novalidate>
+                    {% csrf_token %}
+
+                    <div class="paso">
+                        <div class="paso-encabezado">
+                            <span class="paso-numero">1</span>
+                            <div>
+                                <h3 class="paso-titulo">Tu archivo de ventas</h3>
+                                <p class="paso-ayuda">Arrastra el CSV aquí o haz clic para buscarlo en tu computador.</p>
+                            </div>
+                        </div>
+
+                        <label for="archivo" class="dropzone" id="dropzone">
+                            <input type="file" id="archivo" name="archivo" accept=".csv" required>
+                            <div class="dropzone-estado" id="dropzone-vacio">
+                                <i class="fa fa-cloud-upload dropzone-icono"></i>
+                                <p class="dropzone-texto">Arrastra tu archivo CSV aquí</p>
+                                <p class="dropzone-subtexto">o haz clic para seleccionarlo — máx. un archivo, formato .csv</p>
+                            </div>
+                            <div class="dropzone-estado dropzone-archivo" id="dropzone-archivo" hidden>
+                                <i class="fa fa-file-text-o dropzone-archivo-icono"></i>
+                                <div class="dropzone-archivo-info">
+                                    <p class="dropzone-archivo-nombre" id="archivo-nombre"></p>
+                                    <p class="dropzone-archivo-tamano" id="archivo-tamano"></p>
+                                </div>
+                                <button type="button" class="dropzone-quitar" id="dropzone-quitar" title="Quitar archivo">
+                                    <i class="fa fa-times"></i>
+                                </button>
+                            </div>
+                        </label>
+                        <p class="dropzone-error" id="dropzone-error" hidden>
+                            <i class="fa fa-exclamation-triangle"></i>
+                            El archivo debe tener extensión .csv — selecciona otro archivo.
+                        </p>
+                    </div>
+
+                    <div class="plantilla-fila">
+                        <a href="{% static 'plantilla_thary.csv' %}" download class="plantilla-descarga">
+                            <i class="fa fa-download"></i>
+                            <span><strong>Descarga una plantilla de ejemplo (.csv)</strong></span>
+                        </a>
+                        <button type="button" class="btn-mas-info" id="btn-mostrar-columnas">
+                            <i class="fa fa-info-circle"></i> Más información
+                        </button>
+                    </div>
+
+                    <div class="paso">
+                        <div class="paso-encabezado">
+                            <span class="paso-numero">2</span>
+                            <div>
+                                <h3 class="paso-titulo">Parámetros del pronóstico</h3>
+                            </div>
+                        </div>
+                        <div class="row">
+                        <div class="form-group col-12 col-sm-6">
+                            <label for="presupuesto">
+                                Presupuesto disponible para compras de inventario
+                                <span class="ayuda-icono" tabindex="0">
+                                    <i class="fa fa-question-circle"></i>
+                                    <span class="ayuda-tooltip">
+                                        Se reparte en partes iguales entre todos los productos activos del
+                                        catálogo y limita cuánto se sugiere pedir de cada uno.
+                                    </span>
+                                </span>
+                            </label>
+                            <div class="input-group">
+                                <div class="input-group-prepend"><span class="input-group-text">$</span></div>
+                                <input type="number" id="presupuesto" name="presupuesto" min="0" step="any" value="27000000" class="form-control">
+                            </div>
+                        </div>
+                        <div class="form-group col-12 col-sm-6 mb-0">
+                            <label for="horizonte_meses">
+                                Cuántos meses hacia adelante pronosticar
+                                <span class="ayuda-icono" tabindex="0">
+                                    <i class="fa fa-question-circle"></i>
+                                    <span class="ayuda-tooltip">
+                                        Por ejemplo, 3 para ver los próximos 3 meses, o 12 para ver todo el
+                                        año que viene. Como el pronóstico se calcula mes a mes en cadena,
+                                        entre más meses pidas, más se puede acumular el error hacia el
+                                        final del horizonte.
+                                    </span>
+                                </span>
+                            </label>
+                            <div class="input-group">
+                                <input type="number" id="horizonte_meses" name="horizonte_meses" min="1" max="12" step="1" value="3" class="form-control">
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block btn-subir" id="btn-subir">
+                        <i class="fa fa-cogs"></i> Procesar archivo
+                    </button>
+                </form>
+            </div>
+
+            <div class="upload-overlay" id="upload-overlay" hidden>
+                <div class="upload-overlay-spinner"></div>
+                <p class="upload-overlay-texto">Procesando tu archivo…</p>
+                <p class="upload-overlay-subtexto">
+                    Estamos entrenando los modelos y calculando el pronóstico — puede tardar
+                    unos segundos según el tamaño del archivo. No cierres esta pestaña.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6" id="col-columnas" hidden>
+        <div class="card">
+            <div class="card-block">
+                <div class="card-title-block card-title-block-cerrable">
+                    <h3 class="title">Columnas que reconoce el archivo</h3>
+                    <button type="button" class="btn-cerrar-columnas" id="btn-cerrar-columnas" title="Ocultar">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+                <p class="text-muted small">
+                    El sistema acepta encabezados en español o en inglés — no hace falta que el
+                    archivo tenga un formato exacto, solo que use alguno de estos nombres.
+                </p>
+
+                <p class="text-muted small mb-2 columnas-grupo-titulo columnas-grupo-obligatorias">
+                    <i class="fa fa-check-circle"></i> <strong>Obligatorias</strong> — sin estas columnas el archivo no se puede procesar
+                </p>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm">
+                        <tbody>
+                            <tr>
+                                <td class="text-primary"><code>Fecha</code> / <code>Date</code> / <code>Sale_Date</code></td>
+                                <td class="text-muted">Fecha de la venta</td>
+                            </tr>
+                            <tr>
+                                <td class="text-primary"><code>Código</code> / <code>Code</code> / <code>Id</code></td>
+                                <td class="text-muted">Código del producto</td>
+                            </tr>
+                            <tr>
+                                <td class="text-primary"><code>Cantidad</code> / <code>Quantity</code> / <code>Demanda</code> / <code>Demand</code></td>
+                                <td class="text-muted">Unidades vendidas</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <p class="text-muted small mb-2 columnas-grupo-titulo columnas-grupo-opcionales">
+                    <i class="fa fa-info-circle"></i> <strong>Opcionales</strong> — si faltan, el sistema sigue funcionando, pero sin la función que dependa de ellas
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <tbody>
+                            <tr>
+                                <td><code>Producto</code> / <code>Product</code> / <code>Nombre_Producto</code> / <code>Product_Name</code></td>
+                                <td class="text-muted">Nombre del producto</td>
+                            </tr>
+                            <tr>
+                                <td><code>Categoria</code> / <code>Category</code></td>
+                                <td class="text-muted">Categoría del producto</td>
+                            </tr>
+                            <tr>
+                                <td><code>Inventario_Actual</code> / <code>Inventory</code> / <code>Stock</code></td>
+                                <td class="text-muted">Unidades disponibles en inventario (activa las alertas de pedido)</td>
+                            </tr>
+                            <tr>
+                                <td><code>Precio</code> / <code>Price</code> / <code>Unit_Price</code></td>
+                                <td class="text-muted">Precio de venta (mejora el pronóstico y permite calcular el costo de ruptura)</td>
+                            </tr>
+                            <tr>
+                                <td><code>Costo_unitario</code></td>
+                                <td class="text-muted">Costo de compra por unidad (para estimar costos y limitar el pedido según el presupuesto)</td>
+                            </tr>
+                            <tr>
+                                <td><code>Costo_pedido</code>, <code>Porcentaje_costo_mantenimiento</code></td>
+                                <td class="text-muted">Costo de hacer un pedido y de mantener el inventario (con el costo unitario, permiten calcular el pedido óptimo, EOQ)</td>
+                            </tr>
+                            <tr>
+                                <td><code>Lead_time_Semana</code> / <code>Lead_time</code> / <code>Tiempo de entrega</code></td>
+                                <td class="text-muted">Tiempo de entrega del proveedor, en semanas (si falta, se asumen unas 2 semanas)</td>
+                            </tr>
+                            <tr>
+                                <td><code>Proveedor</code> / <code>Supplier</code>, <code>Proveedor_Alterno</code></td>
+                                <td class="text-muted">Proveedor principal y alterno, para elegir a quién pedirle al confirmar un pedido</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{% static 'js/subir_archivo.js' %}"></script>
+{% endblock %}

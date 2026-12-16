@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% load static formato %}
+
+{% block titulo %}Pronóstico de Demanda{% endblock %}
+{% block encabezado %}Pronóstico de demanda{% endblock %}
+{% block titulo_pagina %}Pronóstico de demanda — próximos {{ total_meses }} mes(es){% endblock %}
+{% block subtitulo_pagina %}
+Cantidad estimada (en unidades) que se venderá de cada producto en cada uno de los
+próximos {{ total_meses }} mes(es), ordenado de mayor a menor demanda total esperada.
+{% endblock %}
+
+{% block contenido %}
+{% if total_meses > 1 %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-block filtro-meses-block">
+                <div class="filtro-meses-titulo">
+                    <i class="fa fa-filter"></i> ¿Qué meses quieres ver?
+                </div>
+                <div class="filtro-meses-controles">
+                    <div class="form-group mb-0">
+                        <label for="filtro-mes-desde">Desde</label>
+                        <select id="filtro-mes-desde" class="form-control">
+                            {% for mes in meses %}
+                            <option value="{{ mes.idx }}">{{ mes.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="filtro-mes-hasta">Hasta</label>
+                        <select id="filtro-mes-hasta" class="form-control">
+                            {% for mes in meses %}
+                            <option value="{{ mes.idx }}"{% if mes.ultimo %} selected{% endif %}>{{ mes.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="filtro-mes-reset">
+                        <i class="fa fa-undo"></i> Ver todos
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if top_demanda %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-block">
+                <div class="card-title-block d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h3 class="title mb-0">Productos con mayor demanda pronosticada (top {{ top_demanda|length }}, {{ total_meses }} mes(es))</h3>
+                    <a href="{% url 'predicciones:reporte_demanda' %}" class="btn btn-outline-secondary btn-sm" id="link-descargar-reporte">
+                        <i class="fa fa-download"></i> Descargar reporte (CSV)
+                    </a>
+                </div>
+                <div class="chart" id="grafica-demanda-top" style="height: 280px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-block">
+                <p class="text-muted small">
+                    El número grande es la predicción puntual del mes. El rango chico debajo es un
+                    <strong>margen descriptivo</strong>: el error que tuvo, en el pasado, el método
+                    elegido con este producto. No es una probabilidad de que la demanda caiga dentro
+                    de ese rango.
+                    <span class="ayuda-icono" tabindex="0">
+                        <i class="fa fa-question-circle"></i>
+                        <span class="ayuda-tooltip ayuda-tooltip-abajo">
+                            El margen sale del error histórico (MAE de backtest) del método usado con
+                            este producto. Puede estar en tres estados: <strong>medido</strong> (hubo
+                            backtest y tuvo error); <strong>medido en cero</strong> (el error fue 0; con
+                            pocos meses de prueba eso suele indicar muestra insuficiente, no un modelo
+                            perfecto); o <strong>no disponible</strong> (el producto no tiene backtest, así
+                            que no hay margen medido y el rango no debe leerse como confiable).
+                            El ícono
+                            <i class="fa fa-exclamation-triangle text-warning"></i> marca baja confianza:
+                            el margen cubre toda la predicción y el mínimo quedó en 0 (típico de demanda
+                            intermitente: casi siempre cero, con picos esporádicos). Para esos productos
+                            conviene apoyarse más en el punto de reorden y el stock de seguridad que en el
+                            número de un mes concreto.
+                        </span>
+                    </span>
+                </p>
+                {% if productos_excluidos %}
+                <div class="alert alert-warning" role="alert">
+                    <strong>{{ productos_excluidos|length }} producto(s) no tienen pronóstico.</strong>
+                    Tienen menos de 4 meses de historial, así que no alcanzan para calcular la tendencia y
+                    no entran en el pronóstico ni en la reposición:
+                    {{ excluidos_nombres }}{% if excluidos_restantes %} y {{ excluidos_restantes }} más{% endif %}.
+                </div>
+                {% endif %}
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover tabla-buscable" id="tabla-pronostico">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                {% for mes in meses %}
+                                <th data-mes-idx="{{ mes.idx }}">{{ mes.nombre }}</th>
+                                {% endfor %}
+                                <th id="cabecera-total">Total {{ total_meses }} mes(es)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in filas %}
+                            <tr>
+                                <td>
+                                    {{ fila.producto_id }}
+                                    {% if fila.nombre_producto %}
+                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.categoria %}
+                                    <span class="badge badge-info">{{ fila.categoria }}</span>
+                                    {% else %}
+                                    <span class="badge badge-light text-muted">Sin categoría</span>
+                                    {% endif %}
+                                </td>
+                                {% for c in fila.celdas %}
+                                <td data-mes-idx="{{ c.idx }}" data-valor="{{ c.valor }}" data-order="{{ c.valor }}">
+                                    {{ c.valor }}
+                                    {% if c.baja_confianza %}
+                                    <i class="fa fa-exclamation-triangle text-warning" title="Baja confianza: el rango es tan ancho que el mínimo se recortó en 0."></i>
+                                    {% endif %}
+                                    {% if c.sin_margen %}
+                                    <i class="fa fa-question-circle text-danger" title="Sin margen medido: el producto no tiene backtest, así que no se puede evaluar la confianza de este mes."></i>
+                                    {% endif %}
+                                    {% if c.mostrar_rango %}
+                                    <small class="d-block text-muted">{{ c.rango_min }}–{{ c.rango_max }}</small>
+                                    {% endif %}
+                                    {% if c.sin_error_historico %}
+                                    <small class="d-block text-danger">sin error histórico</small>
+                                    {% elif c.error_historico_cero %}
+                                    <small class="d-block text-muted">error histórico 0</small>
+                                    {% endif %}
+                                </td>
+                                {% endfor %}
+                                <td class="celda-total" data-order="{{ fila.total }}">
+                                    <strong class="text-primary">{{ fila.total }}</strong>
+                                    {% if fila.estado_error_no_disponible %}
+                                    <small class="d-block text-danger">margen no disponible</small>
+                                    {% endif %}
+                                    {% if fila.total_baja_confianza %}
+                                    <i class="fa fa-exclamation-triangle text-warning" title="Baja confianza: al menos un mes de este total tiene el rango recortado en 0."></i>
+                                    {% endif %}
+                                    {% if fila.sin_margen %}
+                                    <i class="fa fa-question-circle text-danger" title="Sin margen medido en al menos un mes: este total no se puede evaluar con backtest."></i>
+                                    {% endif %}
+                                    {% if fila.mostrar_rango_total %}
+                                    <small class="d-block text-muted">{{ fila.total_min }}–{{ fila.total_max }}</small>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<p class="text-muted small">
+    <a href="{% url 'predicciones:presupuesto' %}">Ver qué pedir ahora, presupuesto y costos &rarr;</a>
+    &nbsp;·&nbsp;
+    <a href="{% url 'predicciones:desarrollo' %}">Ver el detalle técnico de cómo se calculó este pronóstico &rarr;</a>
+</p>
+
+{% if top_demanda %}
+{{ top_demanda|json_script:"datos-demanda-top" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var datos = JSON.parse(document.getElementById("datos-demanda-top").textContent);
+    Morris.Bar({
+        element: 'grafica-demanda-top',
+        data: datos,
+        xkey: 'producto',
+        ykeys: ['demanda'],
+        labels: ['Demanda total (' + {{ total_meses }} + ' mes(es))'],
+        barColors: ['#4d9c96'],
+        hideHover: 'auto',
+        resize: true
+    });
+});
+</script>
+{% endif %}
+
+{% if total_meses > 1 %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Filtro "¿Qué meses quieres ver?": no vuelve a calcular nada (el
+    // pronóstico de todos los meses hasta el horizonte configurado ya
+    // se calculó al procesar el CSV, en cadena — no se puede "saltar"
+    // directo a un mes sin pasar por los anteriores). Lo que hace este
+    // filtro es puramente de visualización: esconde las columnas de
+    // mes que quedan fuera del rango elegido y recalcula el Total de
+    // cada fila para que sume solo los meses visibles.
+    var selectDesde = document.getElementById("filtro-mes-desde");
+    var selectHasta = document.getElementById("filtro-mes-hasta");
+    var botonReset = document.getElementById("filtro-mes-reset");
+    var tabla = document.getElementById("tabla-pronostico");
+    var linkDescarga = document.getElementById("link-descargar-reporte");
+    var urlDescargaBase = linkDescarga ? linkDescarga.getAttribute("href") : null;
+    if (!selectDesde || !selectHasta || !tabla) return;
+
+    var totalMeses = tabla.querySelectorAll("th[data-mes-idx]").length;
+
+    function aplicarFiltro() {
+        var desde = parseInt(selectDesde.value, 10);
+        var hasta = parseInt(selectHasta.value, 10);
+        if (desde > hasta) {
+            var temp = desde;
+            desde = hasta;
+            hasta = temp;
+        }
+
+        tabla.querySelectorAll("[data-mes-idx]").forEach(function (celda) {
+            var idx = parseInt(celda.getAttribute("data-mes-idx"), 10);
+            celda.classList.toggle("d-none", idx < desde || idx > hasta);
+        });
+
+        tabla.querySelectorAll("tbody tr").forEach(function (fila) {
+            var suma = 0;
+            fila.querySelectorAll("[data-valor]").forEach(function (celda) {
+                var idx = parseInt(celda.getAttribute("data-mes-idx"), 10);
+                if (idx >= desde && idx <= hasta) suma += parseFloat(celda.getAttribute("data-valor")) || 0;
+            });
+            var celdaTotal = fila.querySelector(".celda-total strong");
+            if (celdaTotal) celdaTotal.textContent = Math.round(suma);
+        });
+
+        var cantidadVisible = (hasta - desde) + 1;
+        var cabeceraTotal = document.getElementById("cabecera-total");
+        if (cabeceraTotal) {
+            cabeceraTotal.textContent = cantidadVisible === totalMeses
+                ? "Total " + totalMeses + " mes(es)"
+                : "Total (" + cantidadVisible + " mes(es) elegido(s))";
+        }
+
+        // Si la tabla ya está inicializada como DataTable (ver base.html),
+        // hay que avisarle que el contenido de las celdas cambió —
+        // si no, su búsqueda/orden usarían los valores viejos en caché.
+        if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(tabla)) {
+            jQuery(tabla).DataTable().rows().invalidate().draw(false);
+        }
+
+        if (linkDescarga && urlDescargaBase) {
+            var separador = urlDescargaBase.indexOf("?") === -1 ? "?" : "&";
+            linkDescarga.setAttribute(
+                "href",
+                cantidadVisible === totalMeses
+                    ? urlDescargaBase
+                    : urlDescargaBase + separador + "desde=" + (desde + 1) + "&hasta=" + (hasta + 1)
+            );
+        }
+    }
+
+    selectDesde.addEventListener("change", aplicarFiltro);
+    selectHasta.addEventListener("change", aplicarFiltro);
+    botonReset.addEventListener("click", function () {
+        selectDesde.value = "0";
+        selectHasta.value = String(totalMeses - 1);
+        aplicarFiltro();
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

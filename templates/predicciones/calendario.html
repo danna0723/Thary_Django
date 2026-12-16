@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Calendario de pedidos — Sistema de Predicción de Demanda e Inventario{% endblock %}
+{% block encabezado %}Calendario{% endblock %}
+{% block titulo_pagina %}Calendario de pedidos{% endblock %}
+{% block subtitulo_pagina %}Cuándo hay que pedir cada producto, y cuánto, en un solo vistazo.{% endblock %}
+
+{% block contenido %}
+{% if not eventos %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-block">
+                <p class="text-muted mb-0">
+                    Ningún producto tiene una fecha de pedido estimada todavía — hace falta que el
+                    archivo tenga la columna de inventario actual para poder calcular esto.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+
+{% if n_urgentes %}
+<div class="alert alert-info">
+    <i class="fa fa-exclamation-circle"></i>
+    Hoy hay <strong>{{ n_urgentes }}</strong> producto(s) que ya necesitan pedido — están marcados en el calendario.
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-12 col-lg-8">
+        <div class="card">
+            <div class="card-block">
+                <div class="calendario-encabezado">
+                    <button type="button" class="calendario-nav" id="cal-anterior" title="Mes anterior"><i class="fa fa-chevron-left"></i></button>
+                    <div class="calendario-titulo-grupo">
+                        <h3 class="calendario-titulo" id="cal-titulo"></h3>
+                        <select class="calendario-select-anio" id="cal-anio"></select>
+                    </div>
+                    <button type="button" class="calendario-nav" id="cal-siguiente" title="Mes siguiente"><i class="fa fa-chevron-right"></i></button>
+                </div>
+                <div class="calendario-leyenda">
+                    <span><span class="calendario-punto calendario-punto-vencido"></span> Fecha ya pasada</span>
+                    <span><span class="calendario-punto calendario-punto-cercano"></span> Próximo (7 días o menos)</span>
+                    <span><span class="calendario-punto calendario-punto-lejos"></span> Todavía falta tiempo</span>
+                </div>
+                <div class="calendario-dias-semana">
+                    <span>Dom</span><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span>
+                </div>
+                <div class="calendario-grilla" id="cal-grilla"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="card">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title" id="detalle-titulo">Detalle del día</h3>
+                </div>
+                <div id="detalle-contenido">
+                    <p class="text-muted small mb-0">Elige un día con pedidos marcados para ver el detalle.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<p class="text-muted small">
+    Las fechas "estimado a futuro" son una proyección en línea recta (inventario actual
+    dividido entre el consumo diario promedio), acotada al horizonte de {{ horizonte_meses }}
+    mes(es) que se pronosticó al subir el archivo — no se muestran fechas más allá de eso,
+    porque dejan de tener respaldo del pronóstico.
+</p>
+{% endif %}
+
+{{ eventos|json_script:"datos-calendario" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var eventos = JSON.parse(document.getElementById("datos-calendario").textContent);
+    if (!eventos.length) return;
+
+    var porFecha = {};
+    eventos.forEach(function (ev) {
+        (porFecha[ev.fecha] = porFecha[ev.fecha] || []).push(ev);
+    });
+
+    var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+    var hoy = new Date();
+    var hoyStr = formatearFecha(hoy);
+    // Copia de "hoy" sin horas/minutos — para restar fechas en días
+    // completos (ver diasEntre) hace falta que las dos puntas de la
+    // resta estén a medianoche, si no la diferencia en milisegundos no
+    // cae en un múltiplo exacto de un día.
+    var hoySinHora = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    var mesActual = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    var seleccionada = hoyStr;
+
+    // Semáforo de fechas: cuántos días de anticipación todavía cuentan
+    // como "próximo" (amarillo) antes de pasar a "todavía falta tiempo"
+    // (verde). Un número más chico hace la vista más estricta.
+    var DIAS_CERCANO = 7;
+
+    function diasEntre(fecha, referencia) {
+        return Math.round((fecha - referencia) / 86400000);
+    }
+
+    function clasificarEstado(diasRestantes) {
+        if (diasRestantes < 0) return "vencido";
+        if (diasRestantes <= DIAS_CERCANO) return "cercano";
+        return "lejos";
+    }
+
+    var titulo = document.getElementById("cal-titulo");
+    var selectorAnio = document.getElementById("cal-anio");
+    var grilla = document.getElementById("cal-grilla");
+    var detalleTitulo = document.getElementById("detalle-titulo");
+    var detalleContenido = document.getElementById("detalle-contenido");
+
+    // Años que se pueden elegir: los que realmente tienen algún pedido
+    // (pueden ser varios si un producto casi no se vende y su fecha
+    // estimada cae años hacia adelante), más el año actual siempre,
+    // aunque esté vacío — así el selector nunca queda más corto que
+    // "hoy". Si con las flechas Mes anterior/siguiente se llega a un
+    // año que no estaba en la lista, agregarAnioSiFalta() lo suma
+    // sobre la marcha (ordenado), para que el selector nunca quede
+    // desincronizado del mes que se está mostrando.
+    var aniosConEventos = {};
+
+    function agregarAnioSiFalta(anio) {
+        if (aniosConEventos[anio]) return;
+        aniosConEventos[anio] = true;
+        var opcion = document.createElement("option");
+        opcion.value = anio;
+        opcion.textContent = anio;
+        var siguiente = Array.prototype.find.call(selectorAnio.options, function (o) { return Number(o.value) > anio; });
+        selectorAnio.insertBefore(opcion, siguiente || null);
+    }
+
+    var anios = {};
+    eventos.forEach(function (ev) { anios[Number(ev.fecha.slice(0, 4))] = true; });
+    anios[hoy.getFullYear()] = true;
+    Object.keys(anios).map(Number).sort(function (a, b) { return a - b; }).forEach(agregarAnioSiFalta);
+
+    function formatearFecha(fecha) {
+        var m = String(fecha.getMonth() + 1).padStart(2, "0");
+        var d = String(fecha.getDate()).padStart(2, "0");
+        return fecha.getFullYear() + "-" + m + "-" + d;
+    }
+
+    function formatoMoneda(valor) {
+        return "$" + Math.round(valor).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+
+    function renderCalendario() {
+        titulo.textContent = MESES[mesActual.getMonth()];
+        agregarAnioSiFalta(mesActual.getFullYear());
+        selectorAnio.value = mesActual.getFullYear();
+        grilla.innerHTML = "";
+
+        var primerDiaSemana = mesActual.getDay();
+        var diasEnMes = new Date(mesActual.getFullYear(), mesActual.getMonth() + 1, 0).getDate();
+
+        for (var i = 0; i < primerDiaSemana; i++) {
+            var relleno = document.createElement("div");
+            relleno.className = "calendario-celda calendario-celda-vacia";
+            grilla.appendChild(relleno);
+        }
+
+        for (var dia = 1; dia <= diasEnMes; dia++) {
+            var fechaDia = new Date(mesActual.getFullYear(), mesActual.getMonth(), dia);
+            var fechaStr = formatearFecha(fechaDia);
+            var eventosDia = porFecha[fechaStr] || [];
+            // Todos los eventos de esta celda caen en el mismo día, así
+            // que comparten el mismo estado del semáforo — no hace
+            // falta mirarlos uno por uno como antes con "urgente".
+            var estadoDia = eventosDia.length ? clasificarEstado(diasEntre(fechaDia, hoySinHora)) : null;
+
+            var celda = document.createElement("div");
+            celda.className = "calendario-celda";
+            if (fechaStr === hoyStr) celda.classList.add("calendario-celda-hoy");
+            if (fechaStr === seleccionada) celda.classList.add("calendario-celda-seleccionada");
+            if (eventosDia.length) {
+                celda.classList.add("calendario-celda-con-eventos");
+                celda.classList.add("calendario-celda-" + estadoDia);
+            }
+
+            var numero = document.createElement("span");
+            numero.className = "calendario-numero";
+            numero.textContent = dia;
+            celda.appendChild(numero);
+
+            if (eventosDia.length) {
+                var badge = document.createElement("span");
+                badge.className = "calendario-badge calendario-badge-" + estadoDia;
+                badge.textContent = eventosDia.length;
+                celda.appendChild(badge);
+
+                celda.addEventListener("click", function (fechaClick) {
+                    return function () {
+                        seleccionada = fechaClick;
+                        renderCalendario();
+                        renderDetalle();
+                    };
+                }(fechaStr));
+            }
+
+            grilla.appendChild(celda);
+        }
+    }
+
+    function renderDetalle() {
+        var eventosDia = porFecha[seleccionada] || [];
+        var fechaLegible = seleccionada.split("-").reverse().join("/");
+        detalleTitulo.textContent = "Detalle del " + fechaLegible;
+
+        if (!eventosDia.length) {
+            detalleContenido.innerHTML = '<p class="text-muted small mb-0">Ningún producto tiene pedido programado para este día.</p>';
+            return;
+        }
+
+        // Misma idea que en la grilla: la fecha elegida es una sola,
+        // así que el estado del semáforo es uno solo para todo el día.
+        var partesSel = seleccionada.split("-").map(Number);
+        var fechaSel = new Date(partesSel[0], partesSel[1] - 1, partesSel[2]);
+        var estadoSel = clasificarEstado(diasEntre(fechaSel, hoySinHora));
+        var etiquetaEstado = {
+            vencido: "Fecha ya pasada",
+            cercano: "Próximo (" + DIAS_CERCANO + " días o menos)",
+            lejos: "Todavía falta tiempo",
+        }[estadoSel];
+
+        var totalCantidad = 0, totalCosto = 0, conCosto = false;
+        var html = '<p class="calendario-detalle-estado calendario-detalle-estado-' + estadoSel + '">' + etiquetaEstado + '</p>';
+        html += '<ul class="calendario-detalle-lista">';
+        eventosDia.forEach(function (ev) {
+            totalCantidad += ev.cantidad || 0;
+            if (ev.costo !== null && ev.costo !== undefined) { totalCosto += ev.costo; conCosto = true; }
+            html += '<li class="calendario-detalle-item calendario-detalle-item-' + estadoSel + '">';
+            html += '<div class="calendario-detalle-producto">' + (ev.nombre_producto || ev.producto_id);
+            html += '<small class="d-block text-muted">' + ev.producto_id + (ev.proveedor ? " · " + ev.proveedor : "") + '</small></div>';
+            html += '<div class="calendario-detalle-cantidad">' + (ev.cantidad !== null ? ev.cantidad + ' u.' : '—') + '</div>';
+            html += '</li>';
+        });
+        html += '</ul>';
+        html += '<div class="calendario-detalle-total">Total: <strong>' + totalCantidad + ' unidades</strong>';
+        if (conCosto) html += ' &middot; <strong>' + formatoMoneda(totalCosto) + '</strong>';
+        html += '</div>';
+        detalleContenido.innerHTML = html;
+    }
+
+    document.getElementById("cal-anterior").addEventListener("click", function () {
+        mesActual = new Date(mesActual.getFullYear(), mesActual.getMonth() - 1, 1);
+        renderCalendario();
+    });
+    document.getElementById("cal-siguiente").addEventListener("click", function () {
+        mesActual = new Date(mesActual.getFullYear(), mesActual.getMonth() + 1, 1);
+        renderCalendario();
+    });
+    selectorAnio.addEventListener("change", function () {
+        mesActual = new Date(Number(selectorAnio.value), mesActual.getMonth(), 1);
+        renderCalendario();
+    });
+
+    renderCalendario();
+    renderDetalle();
+});
+</script>
+{% endblock %}

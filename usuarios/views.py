@@ -48,7 +48,7 @@ def login(request):
         # Tanto admin como empleado arrancan en el menú de inicio.
         return redirect(_destino_seguro(request) or "core:inicio")
 
-    return render(request, "login.html", {"next": request.GET.get("next", "")})
+    return render(request, "usuarios/login.html", {"next": request.GET.get("next", "")})
 
 
 @ratelimit(key="ip", rate="10/m", method=ALL, block=True)
@@ -77,7 +77,7 @@ def registro(request):
         messages.success(request, f"Cuenta de administrador creada. ¡Bienvenido/a, {usuario.nombre}!")
         return redirect("core:inicio")
 
-    return render(request, "registro.html")
+    return render(request, "usuarios/registro.html")
 
 
 @admin_required
@@ -104,7 +104,7 @@ def usuarios_nuevo(request):
             )
         return redirect("usuarios:usuarios_nuevo")
 
-    return render(request, "usuarios.html", {"usuarios": listar_usuarios(empresa)})
+    return render(request, "usuarios/usuarios.html", {"usuarios": listar_usuarios(empresa)})
 
 
 @require_POST
@@ -119,7 +119,7 @@ def perfil(request):
     """Datos de la cuenta y los movimientos que este usuario hizo."""
     movimientos = listar_propia(request.user.empresa, request.user.username)
     return render(
-        request, "perfil.html",
+        request, "usuarios/perfil.html",
         {"movimientos": movimientos, "usuario": buscar_usuario(request.user.username)},
     )
 
@@ -127,4 +127,4 @@ def perfil(request):
 @admin_required
 def actividad_empresa(request):
     """Bitácora de todos los usuarios de la empresa del admin."""
-    return render(request, "actividad.html", {"movimientos": listar_empresa(request.user.empresa)})
+    return render(request, "usuarios/actividad.html", {"movimientos": listar_empresa(request.user.empresa)})

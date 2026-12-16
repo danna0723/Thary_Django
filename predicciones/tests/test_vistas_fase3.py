@@ -1,37 +1,13 @@
 """Pruebas de seguridad de las vistas de la fase 3 (no dependen de plantillas)."""
 
 import pytest
-from django.core.cache import cache
 from django.test import Client
 
 from predicciones.services.almacenamiento import carpeta_resultados
-from usuarios.services import crear_usuario
 
 
-@pytest.fixture(autouse=True)
-def _entorno_rapido(settings):
-    """Hasher barato (PBKDF2 hace lentos los tests y el límite de tasa usa
-    ventanas de un minuto) y caché limpia entre pruebas."""
-    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
-    cache.clear()
-
-
-@pytest.fixture
-def admin_a(db):
-    usuario, _ = crear_usuario("Ana", "ana", "ana@x.co", "secreto1", rol="admin")
-    return usuario
-
-
-@pytest.fixture
-def admin_b(db):
-    usuario, _ = crear_usuario("Beto", "beto", "beto@x.co", "secreto1", rol="admin")
-    return usuario
-
-
-@pytest.fixture
-def empleado_a(admin_a):
-    usuario, _ = crear_usuario("Eva", "eva", "eva@x.co", "secreto1", empresa=admin_a.empresa)
-    return usuario
+# admin_a, empleado_a y admin_b vienen del conftest raíz (hasher MD5 en
+# config/settings_test.py y caché limpia en cada prueba).
 
 
 def _cliente(usuario):

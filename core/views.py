@@ -14,7 +14,7 @@ def inicio(request):
     cuando hay productos en alerta."""
     empresa = request.user.empresa
     resultado = cargar_ultima_corrida(empresa) if empresa else None
-    return render(request, "inicio.html", {"r": resultado})
+    return render(request, "core/inicio.html", {"r": resultado})
 
 
 def limite_excedido(request, exception=None):
@@ -22,7 +22,7 @@ def limite_excedido(request, exception=None):
     PermissionDenied) al pasar el límite; se responde 429 como flask-limiter.
     Cualquier otro 403 se mantiene como 403."""
     if isinstance(exception, Ratelimited):
-        respuesta = render(request, "errores/429.html", status=429)
+        respuesta = render(request, "429.html", status=429)
         respuesta["Retry-After"] = "60"
         return respuesta
     return HttpResponseForbidden("Acceso denegado.")

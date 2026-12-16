@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% load static formato l10n %}
+
+{% block titulo %}Estado del inventario{% endblock %}
+{% block encabezado %}Estado del inventario{% endblock %}
+{% block titulo_pagina %}Estado actual del inventario{% endblock %}
+{% block subtitulo_pagina %}
+Cuánto stock hay hoy por producto, cuáles están en alerta y cuánto capital representa —
+sin mezclar con el pronóstico ni con las sugerencias de pedido.
+{% endblock %}
+
+{% block contenido %}
+
+<div class="row sameheight-container">
+    <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card sameheight-item stats">
+            <div class="card-block">
+                <div class="row row-sm stats-container">
+                    <div class="col-12 stat-col">
+                        <div class="stat-icon"><i class="fa fa-cubes"></i></div>
+                        <div class="stat">
+                            <div class="value">{{ total_productos }}</div>
+                            <div class="name">Productos activos</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3" id="alerta-pedido">
+        <div class="card sameheight-item stats">
+            <div class="card-block">
+                <div class="row row-sm stats-container">
+                    <div class="col-12 stat-col">
+                        <div class="stat-icon"><i class="fa fa-exclamation-triangle"></i></div>
+                        <div class="stat">
+                            <div class="value">{{ r.productos_en_alerta }}</div>
+                            <div class="name">En alerta (pedir ya)</div>
+                        </div>
+                        <div class="progress stat-progress">
+                            <div class="progress-bar bg-danger" style="width: {{ pct_alerta|unlocalize }}%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card sameheight-item stats">
+            <div class="card-block">
+                <div class="row row-sm stats-container">
+                    <div class="col-12 stat-col">
+                        <div class="stat-icon"><i class="fa fa-money"></i></div>
+                        <div class="stat">
+                            <div class="value">
+                                {% if r.valor_total_inventario is not None %}
+                                ${{ r.valor_total_inventario|moneda }}
+                                {% else %}
+                                —
+                                {% endif %}
+                            </div>
+                            <div class="name">Valor total en stock</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <div class="card sameheight-item stats">
+            <div class="card-block">
+                <div class="row row-sm stats-container">
+                    <div class="col-12 stat-col">
+                        <div class="stat-icon"><i class="fa fa-question-circle"></i></div>
+                        <div class="stat">
+                            <div class="value">{{ r.productos_sin_dato_inventario }}</div>
+                            <div class="name">Sin dato de inventario</div>
+                        </div>
+                        <div class="progress stat-progress">
+                            <div class="progress-bar" style="width: {{ pct_sin_dato|unlocalize }}%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="row sameheight-container">
+    <div class="col-12 col-md-5">
+        <div class="card sameheight-item">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">Productos por clasificación ABC</h3>
+                </div>
+                <div class="chart" id="grafica-abc" style="height: 260px;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-7">
+        <div class="card sameheight-item">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">Productos con mayor valor en stock (top {{ top_valor_chart|length }})</h3>
+                </div>
+                <div class="chart" id="grafica-valor-inventario" style="height: 260px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="title-block">
+    <h2 class="title">Inventario por producto</h2>
+    <p class="title-description">
+        Estado de cada producto respecto a su punto de reorden. "Pedir ya" significa que el
+        inventario actual ya está en o por debajo del punto de reorden calculado.
+    </p>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-block">
+                <div class="toggle-decimales" data-target="tabla-inventario">
+                    <span class="toggle-decimales-etiqueta">Cantidades:</span>
+                    <button type="button" class="toggle-decimales-btn activo" data-modo="decimales">Decimales</button>
+                    <button type="button" class="toggle-decimales-btn" data-modo="enteros">Enteros</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover tabla-buscable" id="tabla-inventario">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>ABC</th>
+                                <th>Proveedor</th>
+                                <th>Inventario actual</th>
+                                <th>Punto de reorden</th>
+                                <th>Valor en stock</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in filas %}
+                            <tr>
+                                <td>
+                                    {{ fila.producto_id }}
+                                    {% if fila.nombre_producto %}
+                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.categoria %}
+                                    <span class="badge badge-info">{{ fila.categoria }}</span>
+                                    {% else %}
+                                    <span class="badge badge-light text-muted">Sin categoría</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ fila.categoria_abc }}</td>
+                                <td>
+                                    {% if fila.proveedor_principal %}
+                                    {{ fila.proveedor_principal }}
+                                    {% else %}
+                                    <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fila.inventario_actual is not None %}
+                                    <span class="valor-num" data-valor="{{ fila.inventario_actual }}">{{ fila.inventario_actual }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td><span class="valor-num" data-valor="{{ fila.punto_reorden }}">{{ fila.punto_reorden }}</span></td>
+                                <td>{% if fila.valor_inventario_actual is not None %}${{ fila.valor_inventario_actual|moneda }}{% else %}—{% endif %}</td>
+                                <td>
+                                    {% if fila.ordenar == "SI" %}
+                                    <span class="badge badge-danger">Pedir ya</span>
+                                    {% else %}
+                                    <span class="badge badge-success">OK</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<p class="text-muted small">
+    <a href="{% url 'predicciones:presupuesto' %}">Ver qué pedir ahora, presupuesto y costos &rarr;</a>
+</p>
+
+{{ abc_datos|json_script:"datos-abc" }}
+{{ top_valor_chart|json_script:"datos-valor-inventario" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    Morris.Donut({
+        element: 'grafica-abc',
+        data: JSON.parse(document.getElementById("datos-abc").textContent),
+        resize: true,
+        colors: ['#4d9c96', '#2f6d67', '#3a3a52'],
+        // Por defecto Morris pinta el texto del centro en negro fijo,
+        // invisible con el fondo oscuro (que es el tema por defecto de
+        // Thary). En modo claro (data-theme="light") se deja negro.
+        labelColor: document.documentElement.getAttribute("data-theme") === "light" ? "#000000" : "#ffffff"
+    });
+
+    var datosValor = JSON.parse(document.getElementById("datos-valor-inventario").textContent);
+    if (datosValor.length) {
+        Morris.Bar({
+            element: 'grafica-valor-inventario',
+            data: datosValor,
+            xkey: 'producto',
+            ykeys: ['valor'],
+            labels: ['Valor en stock ($)'],
+            barColors: ['#4d9c96'],
+            hideHover: 'auto',
+            resize: true
+        });
+    }
+});
+</script>
+{% endblock %}
