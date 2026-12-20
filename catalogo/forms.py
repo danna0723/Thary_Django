@@ -2,7 +2,7 @@
 Formularios del catálogo de productos sanitarios.
 
 La empresa nunca viaja en el formulario: la vista la pasa desde
-request.user.empresa. Por eso la unicidad de "codigo" por empresa se valida
+request.empresa (fijada desde la sesión). Por eso la unicidad de "codigo" por empresa se valida
 aquí (validate_unique de Django no la vería al no estar "empresa" en el
 form) y el selector de producto madre solo ofrece madres de la empresa.
 """

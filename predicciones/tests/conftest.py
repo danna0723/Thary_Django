@@ -1,13 +1,12 @@
 """Fixtures propias de predicciones/tests. Las compartidas (empresas,
 cuentas, media_tmp, csv_clinica, resultado_django...) están en el
-conftest.py de la raíz."""
+conftest.py de la raíz (allí está también CSV_CLINICA, la única ruta al CSV
+clínico de prueba)."""
 
 from pathlib import Path
 
 import pytest
 
-FIXTURES = Path(__file__).parent / "fixtures"
-CSV_CLINICA = FIXTURES / "clinica_farmacia_2021.csv"
 PLANTILLA = Path(__file__).resolve().parents[2] / "static" / "plantilla_thary.csv"
 
 

@@ -7,24 +7,14 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login as iniciar_sesion, logout as cerrar_sesion
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django_ratelimit import ALL
 from django_ratelimit.decorators import ratelimit
 
-from core.services.actividad import listar_empresa, listar_propia, registrar as registrar_actividad
+from core.permisos import admin_required, empresa_de, url_siguiente
+from core.services.actividad import listar_empresa, listar_propia, registrar_desde_request
 from core.services.empresa import guardar_nombre_empresa
-from usuarios.decorators import admin_required
 from usuarios.services import buscar_usuario, crear_usuario, listar_usuarios
-
-
-def _destino_seguro(request):
-    siguiente = request.POST.get("next") or request.GET.get("next") or ""
-    if siguiente and url_has_allowed_host_and_scheme(
-        siguiente, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        return siguiente
-    return None
 
 
 # Puertas de entrada públicas: 10 intentos por minuto por IP (igual que
@@ -46,7 +36,7 @@ def login(request):
 
         iniciar_sesion(request, usuario)
         # Tanto admin como empleado arrancan en el menú de inicio.
-        return redirect(_destino_seguro(request) or "core:inicio")
+        return redirect(url_siguiente(request) or "core:inicio")
 
     return render(request, "usuarios/login.html", {"next": request.GET.get("next", "")})
 
@@ -83,8 +73,10 @@ def registro(request):
 @admin_required
 def usuarios_nuevo(request):
     """El admin crea cuentas (empleado u otro admin) dentro de SU empresa:
-    la empresa sale de la sesión, nunca del formulario."""
-    empresa = request.user.empresa
+    la empresa sale de la sesión, nunca del formulario. @admin_required
+    garantiza que exista (una cuenta sin empresa recibe 404), así nunca se
+    llama a crear_usuario con empresa=None, que crearía una empresa nueva."""
+    empresa = request.empresa
     if request.method == "POST":
         usuario, error = crear_usuario(
             request.POST.get("nombre", ""),
@@ -98,9 +90,8 @@ def usuarios_nuevo(request):
             messages.error(request, error)
         else:
             messages.success(request, f"Cuenta creada para {usuario.nombre} ({usuario.rol}).")
-            registrar_actividad(
-                empresa, request.user.username, request.user.nombre or request.user.username,
-                "usuario_creado", f"Creó la cuenta de {usuario.nombre} (rol: {usuario.rol}).",
+            registrar_desde_request(
+                request, "usuario_creado", f"Creó la cuenta de {usuario.nombre} (rol: {usuario.rol}).",
             )
         return redirect("usuarios:usuarios_nuevo")
 
@@ -116,8 +107,9 @@ def logout(request):
 
 @login_required
 def perfil(request):
-    """Datos de la cuenta y los movimientos que este usuario hizo."""
-    movimientos = listar_propia(request.user.empresa, request.user.username)
+    """Datos de la cuenta y los movimientos que este usuario hizo. Funciona
+    también para una cuenta sin empresa (no tiene movimientos)."""
+    movimientos = listar_propia(empresa_de(request), request.user.username)
     return render(
         request, "usuarios/perfil.html",
         {"movimientos": movimientos, "usuario": buscar_usuario(request.user.username)},
@@ -127,4 +119,4 @@ def perfil(request):
 @admin_required
 def actividad_empresa(request):
     """Bitácora de todos los usuarios de la empresa del admin."""
-    return render(request, "usuarios/actividad.html", {"movimientos": listar_empresa(request.user.empresa)})
+    return render(request, "usuarios/actividad.html", {"movimientos": listar_empresa(request.empresa)})

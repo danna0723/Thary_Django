@@ -1,17 +1,18 @@
 """
 Pantallas del sistema de predicción (antes app/routes/main.py en Flask).
 
-Toda vista toma la empresa de request.user.empresa, nunca de un parámetro
-del cliente: ese es el aislamiento multiempresa.
+Toda vista toma la empresa de request.empresa, que fijan los decoradores de
+core/permisos.py a partir de la sesión (nunca de un parámetro del cliente):
+ese es el aislamiento multiempresa.
 """
 
 import csv
 import io
+import logging
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import SuspiciousFileOperation
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
@@ -23,7 +24,8 @@ from django.views.decorators.http import require_GET, require_POST
 from catalogo.models import ModeloProducto, Producto
 from catalogo.services import madres_por_codigo
 from core.models import Empresa
-from core.services.actividad import registrar as registrar_actividad
+from core.permisos import admin_required, empresa_requerida
+from core.services.actividad import nombre_usuario, registrar_desde_request
 from core.services.empresa import cargar_nombre_empresa
 from core.services.pedidos import cargar_movimientos, cargar_pedidos, quitar_pedido, registrar_pedido
 from predicciones.services.almacenamiento import (
@@ -41,26 +43,14 @@ from predicciones.presentacion import (
 from predicciones.services.flujo import ejecutar_flujo
 from predicciones.services.persistencia import cargar_ultima_corrida
 from predicciones.services.prediccion.combinacion import evaluar_combinacion
-from usuarios.decorators import admin_required
+
+logger = logging.getLogger(__name__)
 
 EXTENSIONES_PERMITIDAS = {"csv"}
 
 
 def extension_permitida(nombre_archivo):
     return "." in nombre_archivo and nombre_archivo.rsplit(".", 1)[1].lower() in EXTENSIONES_PERMITIDAS
-
-
-def _empresa(request):
-    """Empresa del usuario logueado. Una cuenta sin empresa (p. ej. un
-    superusuario de /admin/) no tiene datos: 404."""
-    empresa = request.user.empresa
-    if empresa is None:
-        raise Http404("Tu cuenta no pertenece a ninguna empresa.")
-    return empresa
-
-
-def _nombre_usuario(request):
-    return request.user.nombre or request.user.username
 
 
 def cargar_ultimo_resultado(empresa):
@@ -92,7 +82,7 @@ def pantalla_sin_datos(request):
 @admin_required
 @require_GET
 def index(request):
-    empresa = _empresa(request)
+    empresa = request.empresa
     contexto = {
         "max_upload_mb": settings.MAX_UPLOAD_MB,
         "empresa": empresa,
@@ -112,7 +102,7 @@ def index(request):
 @require_POST
 def dominio(request):
     """Guarda el sector de la empresa (salud / comercial / general)."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     valor = request.POST.get("dominio", "")
     if valor not in dict(Empresa.DOMINIOS):
         messages.error(request, "Selecciona un sector válido.")
@@ -120,9 +110,8 @@ def dominio(request):
     if valor != empresa.dominio:
         empresa.dominio = valor
         empresa.save(update_fields=["dominio"])
-        registrar_actividad(
-            empresa, request.user.username, _nombre_usuario(request),
-            "dominio_cambiado", f"Cambió el sector de la empresa a \"{empresa.get_dominio_display()}\".",
+        registrar_desde_request(
+            request, "dominio_cambiado", f"Cambió el sector de la empresa a \"{empresa.get_dominio_display()}\".",
         )
     messages.success(request, f"Sector de la empresa: {empresa.get_dominio_display()}.")
     return redirect("predicciones:index")
@@ -131,7 +120,7 @@ def dominio(request):
 @admin_required
 @require_POST
 def procesar(request):
-    empresa = _empresa(request)
+    empresa = request.empresa
     archivo = request.FILES.get("archivo")
 
     if archivo is None or not archivo.name:
@@ -183,11 +172,15 @@ def procesar(request):
         # Errores esperados, ya traducidos a un mensaje accionable.
         messages.error(request, str(e))
         return redirect("predicciones:index")
-    except Exception as e:
+    except Exception:
+        # Error no previsto: el detalle va al log del servidor, nunca a la
+        # pantalla (podría exponer rutas, consultas o datos internos).
+        logger.exception("Error inesperado al procesar el archivo %s (empresa %s)", ruta_csv.name, empresa.pk)
         messages.error(
             request,
             "No se pudo procesar el archivo. Revisa que las columnas tengan el formato "
-            f"esperado (ver la lista de columnas más abajo). Detalle técnico: {e}",
+            "esperado (ver la lista de columnas más abajo) e inténtalo de nuevo. Si el "
+            "problema continúa, avisa al responsable del sistema.",
         )
         return redirect("predicciones:index")
 
@@ -198,9 +191,8 @@ def procesar(request):
             flujo.productos_creados, reverse("catalogo:productos_lista"),
         ))
 
-    registrar_actividad(
-        empresa, request.user.username, _nombre_usuario(request),
-        "archivo_subido", f"Subió el archivo \"{ruta_csv.name}\" y generó un nuevo pronóstico.",
+    registrar_desde_request(
+        request, "archivo_subido", f"Subió el archivo \"{ruta_csv.name}\" y generó un nuevo pronóstico.",
     )
     return redirect("predicciones:dashboard")
 
@@ -209,7 +201,7 @@ def procesar(request):
 @require_GET
 def desarrollo(request):
     """Pantalla técnica: modelos, métricas, importancia, segmentación."""
-    resultado = cargar_ultimo_resultado(_empresa(request))
+    resultado = cargar_ultimo_resultado(request.empresa)
     if resultado is None:
         messages.info(request, "Todavía no has subido ningún archivo. Sube un CSV primero.")
         return redirect("predicciones:index")
@@ -221,16 +213,16 @@ def desarrollo(request):
     )
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def dashboard(request):
     """Demanda pronosticada por producto, sin tecnicismos."""
-    resultado = cargar_ultimo_resultado(_empresa(request))
+    resultado = cargar_ultimo_resultado(request.empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
 
     return render(request, "predicciones/dashboard.html", {
-        **contexto_dashboard(resultado), **_contexto_madres(_empresa(request)),
+        **contexto_dashboard(resultado), **_contexto_madres(request.empresa),
     })
 
 
@@ -241,13 +233,13 @@ def _entero_o_none(valor):
         return None
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def reporte_demanda(request):
     """CSV con la tabla del dashboard; acepta ?desde=N&hasta=M (1-based,
     inclusive) sobre los meses pronosticados. Disponible para admin y
     empleado."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
@@ -297,11 +289,11 @@ def reporte_demanda(request):
     return respuesta
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def presupuesto(request):
     """Reposición, presupuesto y costos."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
@@ -310,24 +302,24 @@ def presupuesto(request):
     })
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def calendario(request):
     """Fecha en que hay que pedir cada producto, limitada al horizonte
     configurado al subir el archivo (la fecha es una extrapolación lineal
     y más allá del horizonte no tiene respaldo del pronóstico)."""
-    resultado = cargar_ultimo_resultado(_empresa(request))
+    resultado = cargar_ultimo_resultado(request.empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
 
     return render(request, "predicciones/calendario.html", contexto_calendario(resultado))
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def inventario(request):
     """Estado actual del inventario por producto."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
@@ -336,12 +328,12 @@ def inventario(request):
     })
 
 
-@login_required
+@empresa_requerida
 @require_GET
 def pedido(request):
     """Productos en alerta: ya pedidos y pendientes de confirmar, más el
     historial de movimientos."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
@@ -368,10 +360,10 @@ def pedido(request):
     })
 
 
-@login_required
+@empresa_requerida
 @require_POST
 def pedido_confirmar(request):
-    empresa = _empresa(request)
+    empresa = request.empresa
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
@@ -383,7 +375,7 @@ def pedido_confirmar(request):
         messages.error(request, "No seleccionaste ningún producto para confirmar.")
         return redirect("predicciones:pedido")
 
-    usuario = _nombre_usuario(request)
+    usuario = nombre_usuario(request)
     confirmados_ahora = 0
     for producto_id in seleccionados:
         fila = productos_por_id.get(producto_id)
@@ -403,23 +395,21 @@ def pedido_confirmar(request):
 
     if confirmados_ahora:
         lista = ", ".join(seleccionados[:5]) + ("…" if len(seleccionados) > 5 else "")
-        registrar_actividad(
-            empresa, request.user.username, usuario,
-            "pedido_confirmado", f"Confirmó {confirmados_ahora} pedido(s): {lista}",
+        registrar_desde_request(
+            request, "pedido_confirmado", f"Confirmó {confirmados_ahora} pedido(s): {lista}",
         )
 
     messages.success(request, f"Se confirmaron {confirmados_ahora} pedido(s).")
     return redirect("predicciones:pedido")
 
 
-@login_required
+@empresa_requerida
 @require_POST
 def pedido_deshacer(request, producto_id):
-    empresa = _empresa(request)
+    empresa = request.empresa
     quitar_pedido(empresa, producto_id)
-    registrar_actividad(
-        empresa, request.user.username, _nombre_usuario(request),
-        "pedido_deshecho", f"Deshizo la confirmación del pedido de {producto_id}.",
+    registrar_desde_request(
+        request, "pedido_deshecho", f"Deshizo la confirmación del pedido de {producto_id}.",
     )
     messages.success(request, "Se deshizo la confirmación del pedido.")
     return redirect("predicciones:pedido")
@@ -430,7 +420,7 @@ def _archivo_de_empresa(request, nombre_archivo):
     del usuario. safe_join rechaza "..", rutas absolutas y cualquier cosa
     que salga de esa carpeta (path traversal o carpeta de otra empresa);
     todo caso inválido es 404."""
-    carpeta = carpeta_resultados(_empresa(request))
+    carpeta = carpeta_resultados(request.empresa)
     try:
         ruta = safe_join(str(carpeta), nombre_archivo)
     except (SuspiciousFileOperation, ValueError):

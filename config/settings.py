@@ -223,6 +223,28 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2")
 
 
+# --- Registro de errores (logging) ---------------------------------------
+# Los errores no previstos de las vistas (logger.exception) se escriben en
+# la consola del servidor con su traza completa; al usuario solo se le
+# muestra un mensaje genérico. Los loggers de Django conservan su
+# configuración por defecto (disable_existing_loggers=False).
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+    },
+    "handlers": {
+        "consola": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "loggers": {
+        app: {"handlers": ["consola"], "level": "INFO"}
+        for app in ("core", "usuarios", "catalogo", "predicciones", "asistente")
+    },
+}
+
+
 # --- Correo -------------------------------------------------------------
 
 MAILERS = {

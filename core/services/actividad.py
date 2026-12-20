@@ -23,6 +23,25 @@ def registrar(empresa, username, nombre_usuario, tipo, descripcion):
     )
 
 
+def nombre_usuario(request):
+    """Nombre visible de quien hace la petición (nombre o, si no tiene,
+    username), el mismo que se guarda en la bitácora y en los pedidos."""
+    return request.user.nombre or request.user.username
+
+
+def registrar_desde_request(request, tipo, descripcion, empresa=None):
+    """registrar() con los datos del usuario logueado. La empresa es
+    request.empresa (fijada por los decoradores de core/permisos.py) salvo
+    que se indique otra."""
+    registrar(
+        empresa if empresa is not None else request.empresa,
+        request.user.username,
+        nombre_usuario(request),
+        tipo,
+        descripcion,
+    )
+
+
 def _con_fecha_legible(filas):
     resultado = []
     for fila in filas:

@@ -7,7 +7,7 @@ class ManifestStaticFilesStorageTolerante(ManifestStaticFilesStorage):
     """ManifestStaticFilesStorage (nombres con hash) que no aborta si un CSS
     de terceros apunta a un archivo que no existe.
 
-    Las hojas de vendor/ (modular-admin, material-kit-pro) traen url(...)
+    Las hojas de vendor/ (p. ej. modular-admin) traen url(...)
     a imágenes que no vienen en el paquete (p. ej. assets/screenful/logo.png);
     con el almacenamiento estricto, collectstatic fallaba por ellas. Aquí
     esa referencia se deja tal cual (el navegador recibirá un 404 de una

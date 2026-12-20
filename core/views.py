@@ -3,7 +3,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import render
 from django_ratelimit.exceptions import Ratelimited
 
-from predicciones.services.almacenamiento import rutas_resultado
+from core.permisos import empresa_de
 from predicciones.services.persistencia import cargar_ultima_corrida
 
 
@@ -11,8 +11,10 @@ from predicciones.services.persistencia import cargar_ultima_corrida
 def inicio(request):
     """Menú de tarjetas con todas las opciones, filtradas por rol. Recibe el
     último resultado (si existe) solo para resaltar la tarjeta de Pedido
-    cuando hay productos en alerta."""
-    empresa = request.user.empresa
+    cuando hay productos en alerta. Es la pantalla a la que lleva el login,
+    así que una cuenta sin empresa (superusuario de /admin/) la ve sin datos
+    en vez de un 404."""
+    empresa = empresa_de(request)
     resultado = cargar_ultima_corrida(empresa) if empresa else None
     return render(request, "core/inicio.html", {"r": resultado})
 

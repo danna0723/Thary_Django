@@ -4,7 +4,8 @@ con SQL crudo sobre la tabla "usuarios"). Mismas reglas y mismos
 mensajes de error; el acceso a datos pasa por el ORM.
 
 Los decoradores login_required / admin_required de Flask se reemplazan
-en la fase 3 (django.contrib.auth y usuarios/decorators.py).
+por django.contrib.auth y core/permisos.py; la verificación de credenciales,
+por usuarios/backends.py.
 """
 
 from django.db import IntegrityError, transaction
@@ -43,11 +44,6 @@ def buscar_usuario_obj(username_o_email):
 def buscar_usuario(username):
     username = (username or "").strip()
     return _usuario_a_dict(Usuario.objects.filter(username__iexact=username).first())
-
-
-def buscar_por_email(email):
-    email = (email or "").strip()
-    return _usuario_a_dict(Usuario.objects.filter(email__iexact=email).first())
 
 
 def listar_usuarios(empresa):
@@ -104,12 +100,3 @@ def crear_usuario(nombre, username, email, password, rol=Usuario.EMPLEADO, empre
         return None, "Ese nombre de usuario o email ya está registrado."
 
     return usuario, None
-
-
-def verificar_credenciales(username_o_email, password):
-    """Permite iniciar sesión con nombre de usuario o email. Devuelve la
-    instancia de Usuario o None."""
-    usuario = buscar_usuario_obj(username_o_email)
-    if usuario is None or not usuario.check_password(password or ""):
-        return None
-    return usuario

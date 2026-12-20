@@ -1,4 +1,4 @@
-﻿# Entornos virtuales
+# Entornos virtuales
 venv/
 .venv/
 
@@ -7,13 +7,20 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
+htmlcov/
+.ruff_cache/
 
 # Base de datos local, variables secretas y archivos generados
 db.sqlite3
 .env
+.env.*
+!.env.example
 media/
 staticfiles/
 
 # Configuración local del editor
 .vscode/
 .idea/
+
+# Registros
+*.log

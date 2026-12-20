@@ -1,0 +1,13 @@
+# Finales de línea LF en el repositorio para todo archivo de texto (git
+# detecta solos los binarios). En Windows, core.autocrlf puede seguir
+# mostrando CRLF en la copia de trabajo: lo que se guarda en git es LF.
+* text=auto eol=lf
+
+# Binarios explícitos (por si la detección automática se equivoca).
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.eot  binary
+*.ttf  binary
+*.woff binary
+*.woff2 binary

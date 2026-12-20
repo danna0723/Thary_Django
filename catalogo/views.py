@@ -3,84 +3,39 @@ Catálogo de productos sanitarios (dominio salud): CRUD de productos madre
 (ModeloProducto) e hijos (Producto), detalle del pronóstico de una madre y
 recálculo de las corridas tras editar el catálogo.
 
-Aislamiento: todo objeto se busca dentro de request.user.empresa
-(get_object_or_404 sobre .de_empresa()), así un id o código de otra empresa
-responde 404.
+Aislamiento: todo objeto se busca dentro de request.empresa (fijada desde la
+sesión por los decoradores de core/permisos.py) con get_object_or_404 sobre
+.de_empresa(), así un id o código de otra empresa responde 404.
 
 Dependencias: los modelos, formularios y reglas del catálogo son de esta
 app; solo la pestaña "Pronóstico" y el recálculo leen o ejecutan corridas,
 y para eso usan los servicios públicos de predicciones (persistencia, flujo).
 """
 
-from functools import wraps
+import logging
 from pathlib import Path
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from catalogo.forms import ModeloProductoForm, ProductoForm, ProductoHijoForm
 from catalogo.models import ModeloProducto, Producto
 from catalogo.presentacion import contexto_pronostico
 from catalogo.services import hay_cambios_sin_recalcular
-from core.services.actividad import registrar as registrar_actividad
+from core.permisos import admin_required, solo_salud, url_siguiente
+from core.services.actividad import registrar_desde_request
 from predicciones.services.almacenamiento import carpeta_uploads
 from predicciones.services.flujo import ejecutar_flujo
 from predicciones.services.persistencia import cargar_corrida, ultima_ejecucion
-from usuarios.decorators import admin_required
 
-
-# Ajuste mínimo hasta unificar el acceso por empresa en un módulo compartido:
-# mismo comportamiento que los helpers de predicciones/views.py, sin importar
-# funciones privadas de otra app.
-def _empresa(request):
-    """Empresa del usuario logueado. Una cuenta sin empresa (p. ej. un
-    superusuario de /admin/) no tiene datos: 404."""
-    empresa = request.user.empresa
-    if empresa is None:
-        raise Http404("Tu cuenta no pertenece a ninguna empresa.")
-    return empresa
-
-
-def _nombre_usuario(request):
-    return request.user.nombre or request.user.username
-
-
-def _solo_salud(vista):
-    """El catálogo solo existe para empresas del dominio salud."""
-
-    @wraps(vista)
-    def envoltura(request, *args, **kwargs):
-        if not _empresa(request).es_salud:
-            messages.info(request, "El catálogo de productos sanitarios está disponible para empresas del sector Salud.")
-            return redirect("predicciones:index" if request.user.es_admin else "predicciones:dashboard")
-        return vista(request, *args, **kwargs)
-
-    return envoltura
-
-
-def _siguiente(request):
-    """URL de regreso ("next"; "siguiente" se acepta por compatibilidad) solo
-    si es una ruta interna del sitio; si no, "". Así crear / editar /
-    habilitar desde el detalle de una madre vuelve a ese mismo detalle."""
-    siguiente = (
-        request.POST.get("next") or request.GET.get("next")
-        or request.POST.get("siguiente") or request.GET.get("siguiente") or ""
-    )
-    if siguiente and url_has_allowed_host_and_scheme(
-        siguiente, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
-    ):
-        return siguiente
-    return ""
+logger = logging.getLogger(__name__)
 
 
 def _volver(request, por_defecto):
-    return redirect(_siguiente(request) or por_defecto)
+    return redirect(url_siguiente(request) or por_defecto)
 
 
 def _contexto_comun(empresa):
@@ -97,10 +52,10 @@ def _contexto_comun(empresa):
 # --- Productos madre --------------------------------------------------------
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_GET
 def modelos_lista(request):
-    empresa = _empresa(request)
+    empresa = request.empresa
     modelos = ModeloProducto.objects.de_empresa(empresa).annotate(n_hijos=Count("productos"))
     q = request.GET.get("q", "").strip()
     if q:
@@ -116,39 +71,39 @@ def modelos_lista(request):
 
 
 def _guardar_modelo(request, instancia=None):
-    empresa = _empresa(request)
+    empresa = request.empresa
     detalle_anterior = reverse("catalogo:modelo_detalle", args=[instancia.codigo]) if instancia else None
     form = ModeloProductoForm(request.POST or None, instance=instancia, empresa=empresa)
     if request.method == "POST" and form.is_valid():
         modelo = form.save()
         messages.success(request, f"Producto madre {modelo.codigo} guardado.")
         # Si cambió el código, un "next" al detalle anterior daría 404.
-        if detalle_anterior and _siguiente(request).startswith(detalle_anterior):
+        if detalle_anterior and url_siguiente(request).startswith(detalle_anterior):
             return redirect("catalogo:modelo_detalle", codigo=modelo.codigo)
         return _volver(request, "catalogo:modelos_lista")
     return render(request, "catalogo/modelo_form.html", {
-        "form": form, "objeto": instancia, "siguiente": _siguiente(request),
+        "form": form, "objeto": instancia, "siguiente": url_siguiente(request),
     })
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 def modelo_crear(request):
     return _guardar_modelo(request)
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 def modelo_editar(request, pk):
-    modelo = get_object_or_404(ModeloProducto.objects.de_empresa(_empresa(request)), pk=pk)
+    modelo = get_object_or_404(ModeloProducto.objects.de_empresa(request.empresa), pk=pk)
     return _guardar_modelo(request, modelo)
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def modelo_toggle(request, pk):
-    modelo = get_object_or_404(ModeloProducto.objects.de_empresa(_empresa(request)), pk=pk)
+    modelo = get_object_or_404(ModeloProducto.objects.de_empresa(request.empresa), pk=pk)
     modelo.habilitado = not modelo.habilitado
     modelo.save(update_fields=["habilitado", "actualizado"])
     estado = "habilitado" if modelo.habilitado else "deshabilitado"
@@ -159,10 +114,10 @@ def modelo_toggle(request, pk):
 # --- Productos hijo ---------------------------------------------------------
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_GET
 def productos_lista(request):
-    empresa = _empresa(request)
+    empresa = request.empresa
     productos = Producto.objects.de_empresa(empresa).select_related("modelo_producto")
     madres = ModeloProducto.objects.de_empresa(empresa)
 
@@ -187,7 +142,7 @@ def productos_lista(request):
 
 
 def _guardar_producto(request, instancia=None):
-    empresa = _empresa(request)
+    empresa = request.empresa
     inicial = {}
     madre_id = request.GET.get("madre", "")
     if instancia is None and madre_id.isdigit():
@@ -198,28 +153,28 @@ def _guardar_producto(request, instancia=None):
         messages.success(request, f"Producto {producto.codigo} guardado.")
         return _volver(request, "catalogo:productos_lista")
     return render(request, "catalogo/producto_form.html", {
-        "form": form, "objeto": instancia, "siguiente": _siguiente(request),
+        "form": form, "objeto": instancia, "siguiente": url_siguiente(request),
     })
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 def producto_crear(request):
     return _guardar_producto(request)
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 def producto_editar(request, pk):
-    producto = get_object_or_404(Producto.objects.de_empresa(_empresa(request)), pk=pk)
+    producto = get_object_or_404(Producto.objects.de_empresa(request.empresa), pk=pk)
     return _guardar_producto(request, producto)
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def producto_toggle(request, pk):
-    producto = get_object_or_404(Producto.objects.de_empresa(_empresa(request)), pk=pk)
+    producto = get_object_or_404(Producto.objects.de_empresa(request.empresa), pk=pk)
     producto.habilitado = not producto.habilitado
     producto.save(update_fields=["habilitado", "actualizado"])
     estado = "habilitado" if producto.habilitado else "deshabilitado"
@@ -233,7 +188,7 @@ MAX_SIN_MADRE_VISIBLES = 200
 
 
 def _madre_de(request, codigo):
-    return get_object_or_404(ModeloProducto.objects.de_empresa(_empresa(request)), codigo=codigo)
+    return get_object_or_404(ModeloProducto.objects.de_empresa(request.empresa), codigo=codigo)
 
 
 def _render_detalle(request, madre, form_hijo=None, pestana="hijos", status=200):
@@ -269,8 +224,7 @@ def _render_detalle(request, madre, form_hijo=None, pestana="hijos", status=200)
     return render(request, "catalogo/modelo_detalle.html", contexto, status=status)
 
 
-@login_required
-@_solo_salud
+@solo_salud
 @require_GET
 def modelo_detalle(request, codigo):
     madre = _madre_de(request, codigo)
@@ -285,7 +239,7 @@ def _url_detalle(madre, pestana="hijos"):
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def modelo_agregar_hijo(request, codigo):
     """Crea un producto hijo nuevo ya vinculado a la madre de la URL."""
@@ -299,7 +253,7 @@ def modelo_agregar_hijo(request, codigo):
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def modelo_vincular_hijos(request, codigo):
     """Vincula a la madre los productos sin madre marcados. Solo acepta
@@ -322,7 +276,7 @@ def modelo_vincular_hijos(request, codigo):
 
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def modelo_quitar_hijo(request, codigo, pk):
     """Desvincula un hijo de la madre (queda sin madre; no se borra)."""
@@ -336,20 +290,19 @@ def modelo_quitar_hijo(request, codigo, pk):
 
 # --- Detalle de un producto hijo ------------------------------------------------
 
-@login_required
-@_solo_salud
+@solo_salud
 @require_GET
 def producto_detalle(request, pk):
     """Ficha completa de un producto hijo. Con ?parcial=1 devuelve solo la
     ficha, para mostrarla dentro de una ventana modal."""
     producto = get_object_or_404(
-        Producto.objects.de_empresa(_empresa(request)).select_related("modelo_producto"), pk=pk,
+        Producto.objects.de_empresa(request.empresa).select_related("modelo_producto"), pk=pk,
     )
     plantilla = (
         "catalogo/_producto_ficha.html" if request.GET.get("parcial") == "1"
         else "catalogo/producto_detalle.html"
     )
-    return render(request, plantilla, {"producto": producto, "siguiente": _siguiente(request)})
+    return render(request, plantilla, {"producto": producto, "siguiente": url_siguiente(request)})
 
 
 def _contexto_pronostico(madre):
@@ -365,12 +318,12 @@ def _contexto_pronostico(madre):
 # --- Recálculo ----------------------------------------------------------------
 
 @admin_required
-@_solo_salud
+@solo_salud
 @require_POST
 def recalcular(request):
     """Vuelve a correr el flujo de dos niveles con el último CSV subido y los
     mismos parámetros, para reflejar cambios del catálogo."""
-    empresa = _empresa(request)
+    empresa = request.empresa
     ultima = ultima_ejecucion(empresa)
     ruta = Path(ultima.ruta_csv_origen) if ultima is not None and ultima.ruta_csv_origen else None
 
@@ -384,13 +337,19 @@ def recalcular(request):
     except ValueError as e:
         messages.error(request, str(e))
         return _volver(request, "catalogo:productos_lista")
-    except Exception as e:
-        messages.error(request, f"No se pudieron recalcular los pronósticos. Detalle técnico: {e}")
+    except Exception:
+        # Error no previsto: el detalle va al log del servidor, nunca a la
+        # pantalla (podría exponer rutas, consultas o datos internos).
+        logger.exception("Error inesperado al recalcular los pronósticos (empresa %s)", empresa.pk)
+        messages.error(
+            request,
+            "No se pudieron recalcular los pronósticos. Inténtalo de nuevo y, si el problema "
+            "continúa, avisa al responsable del sistema.",
+        )
         return _volver(request, "catalogo:productos_lista")
 
-    registrar_actividad(
-        empresa, request.user.username, _nombre_usuario(request),
-        "pronostico_recalculado", f"Recalculó los pronósticos con el archivo \"{ruta.name}\" tras editar el catálogo.",
+    registrar_desde_request(
+        request, "pronostico_recalculado", f"Recalculó los pronósticos con el archivo \"{ruta.name}\" tras editar el catálogo.",
     )
     if flujo.productos_creados:
         messages.info(request, f"Se agregaron {flujo.productos_creados} producto(s) nuevos al catálogo.")

@@ -1,7 +1,14 @@
+# Dependencias de PRODUCCIÓN (lo que necesita el servidor para correr).
+# Las herramientas de pruebas van en requirements-dev.txt.
+
 # --- Framework web ---
 Django==6.1.4
 django-ratelimit==4.1.0
-mysqlclient
+# Driver de MySQL (settings.py lo usa cuando DB_HOST está definido).
+mysqlclient==2.3.2
+# Opcional: solo si se define REDIS_URL (caché compartida para el límite de
+# intentos con varios procesos del servidor). Sin REDIS_URL no se usa.
+# redis
 
 # --- Motor de predicción ---
 # Mismas versiones con las que se validó el sistema Flask original
@@ -21,7 +28,3 @@ joblib==1.5.3
 threadpoolctl==3.6.0
 python-dateutil==2.9.0.post0
 tzdata==2026.3
-
-# --- Tests ---
-pytest==9.1.1
-pytest-django

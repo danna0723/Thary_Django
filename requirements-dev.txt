@@ -1,0 +1,8 @@
+# Dependencias de DESARROLLO y PRUEBAS: todo lo de producción más las
+# herramientas para correr la suite (pytest, ver pytest.ini).
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# --- Pruebas ---
+pytest==9.1.1
+pytest-django==4.14.0
