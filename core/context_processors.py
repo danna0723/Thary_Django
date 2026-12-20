@@ -15,6 +15,8 @@ VISTAS_PANTALLAS = {
     "predicciones:desarrollo", "usuarios:usuarios_nuevo",
     "usuarios:actividad_empresa", "usuarios:perfil",
 }
+# Catálogo de productos sanitarios: cualquier vista del namespace "catalogo".
+PREFIJO_CATALOGO = "catalogo:"
 
 
 def globales(request):
@@ -29,7 +31,7 @@ def globales(request):
     analisis_activo = vista in VISTAS_ANALISIS
     if analisis_activo:
         seccion = "Análisis"
-    elif vista in VISTAS_PANTALLAS:
+    elif vista in VISTAS_PANTALLAS or vista.startswith(PREFIJO_CATALOGO):
         seccion = "Pantallas"
     else:
         seccion = "Inicio"
@@ -40,5 +42,8 @@ def globales(request):
         "seccion_actual": seccion,
         "es_admin": bool(getattr(usuario, "is_authenticated", False) and getattr(usuario, "es_admin", False)),
         "nombre_empresa": cargar_nombre_empresa(empresa),
+        "dominio_empresa": getattr(empresa, "dominio", None),
+        "es_salud": bool(empresa is not None and empresa.es_salud),
+        "catalogo_activo": vista.startswith(PREFIJO_CATALOGO),
         "ASISTENTE_HABILITADO": settings.ASISTENTE_HABILITADO,
     }

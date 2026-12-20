@@ -1,0 +1,25 @@
+{# Formulario genérico de catálogo: recorre los campos del form. #}
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% if siguiente %}<input type="hidden" name="next" value="{{ siguiente }}">{% endif %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row">
+        {% for campo in form %}
+        <div class="form-group col-12 col-md-6">
+            {% if campo.field.widget.input_type == "checkbox" %}
+            <div class="form-check mt-4">
+                {{ campo }} <label for="{{ campo.id_for_label }}" class="form-check-label">{{ campo.label }}</label>
+            </div>
+            {% else %}
+            <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+            {{ campo }}
+            {% endif %}
+            {% for error in campo.errors %}<small class="text-danger d-block">{{ error }}</small>{% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    <div class="cat-botonera">
+        <button type="submit" class="cat-btn cat-btn--primario"><i class="fa fa-save" aria-hidden="true"></i> Guardar</button>
+        <a href="{{ cancelar }}" class="cat-btn cat-btn--enlace">Cancelar</a>
+    </div>
+</form>

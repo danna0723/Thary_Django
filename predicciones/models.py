@@ -26,8 +26,24 @@ def _texto(largo):
 
 
 class Ejecucion(EmpresaScopedModel):
-    """Una corrida del pipeline (un CSV subido y procesado)."""
+    """Una corrida del pipeline (un CSV subido y procesado).
 
+    En empresas del dominio salud cada subida genera dos corridas: una de
+    "detalle" (un pronóstico por presentación/SKU) y una "consolidado"
+    (ventas sumadas por producto madre), enlazadas por ejecucion_detalle.
+    En el resto de dominios hay una sola corrida, de nivel "consolidado".
+    Las pantallas leen siempre la última corrida consolidada."""
+
+    CONSOLIDADO = "consolidado"
+    DETALLE = "detalle"
+    NIVELES = [(CONSOLIDADO, "Consolidado"), (DETALLE, "Detalle")]
+
+    nivel = models.CharField(max_length=12, choices=NIVELES, default=CONSOLIDADO)
+    ejecucion_detalle = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="ejecucion_consolidada",
+    )
+    # CSV tal como lo subió el usuario; permite recalcular tras editar el catálogo.
+    ruta_csv_origen = models.CharField(max_length=500, blank=True, default="")
     fecha_corrida = models.DateTimeField(auto_now_add=True)
     horizonte_meses = models.IntegerField(null=True, blank=True)
     presupuesto_capital_trabajo = _num()

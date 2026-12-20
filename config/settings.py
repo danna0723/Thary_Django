@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "django_ratelimit",
     "core",
     "usuarios",
+    "catalogo",
     "predicciones",
     "asistente",
 ]

@@ -114,10 +114,7 @@ próximos {{ total_meses }} mes(es), ordenado de mayor a menor demanda total esp
                             {% for fila in filas %}
                             <tr>
                                 <td>
-                                    {{ fila.producto_id }}
-                                    {% if fila.nombre_producto %}
-                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
-                                    {% endif %}
+                                    {% include "predicciones/_celda_producto.html" %}
                                 </td>
                                 <td>
                                     {% if fila.categoria %}

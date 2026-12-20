@@ -7,6 +7,7 @@ app_name = "predicciones"
 urlpatterns = [
     path("", views.index, name="index"),
     path("procesar", views.procesar, name="procesar"),
+    path("dominio", views.dominio, name="dominio"),
     path("desarrollo", views.desarrollo, name="desarrollo"),
     path("dashboard", views.dashboard, name="dashboard"),
     path("reporte-demanda", views.reporte_demanda, name="reporte_demanda"),

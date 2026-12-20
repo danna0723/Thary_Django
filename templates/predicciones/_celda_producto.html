@@ -1,0 +1,10 @@
+{% load formato %}{% with madre=madres|item:fila.producto_id %}{% if madre %}
+<a href="{% url 'catalogo:modelo_detalle' fila.producto_id %}" class="enlace-madre" title="Ver el detalle por presentación">
+    <strong>{{ fila.producto_id }}</strong> <i class="fa fa-sitemap"></i>
+</a>
+<span class="badge badge-primary">Producto madre · {{ madre.n_hijos }} presentaci{{ madre.n_hijos|pluralize:"ón,ones" }}</span>
+{% else %}
+{{ fila.producto_id }}
+{% endif %}{% if fila.nombre_producto %}
+<small class="d-block text-muted">{{ fila.nombre_producto }}</small>
+{% endif %}{% endwith %}

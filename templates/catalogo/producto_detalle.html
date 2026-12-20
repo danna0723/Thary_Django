@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block titulo %}{{ producto.codigo }} — Producto{% endblock %}
+{% block encabezado %}{{ producto.codigo }}{% endblock %}
+{% block titulo_pagina %}Producto {{ producto.codigo }}{% endblock %}
+{% block subtitulo_pagina %}Atributos sanitarios de la presentación.{% endblock %}
+
+{% block contenido %}{% localize off %}
+<div class="card">
+    <div class="card-block">
+        {% include "catalogo/_producto_ficha.html" %}
+    </div>
+</div>
+<div class="cat-botonera mb-3">
+    {% if producto.modelo_producto %}
+    <a href="{% url 'catalogo:modelo_detalle' producto.modelo_producto.codigo %}" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-arrow-left" aria-hidden="true"></i> Volver a {{ producto.modelo_producto.codigo }}</a>
+    {% elif es_admin %}
+    <a href="{% url 'catalogo:productos_lista' %}?sin_madre=1" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-arrow-left" aria-hidden="true"></i> Volver a productos sin madre</a>
+    {% endif %}
+</div>
+{% endlocalize %}{% endblock %}

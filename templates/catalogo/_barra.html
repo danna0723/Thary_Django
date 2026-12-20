@@ -1,0 +1,42 @@
+{# Navegación del catálogo + aviso / botón de recálculo. #}
+<div class="cat-botonera cat-barra">
+    <a href="{% url 'catalogo:modelos_lista' %}" class="cat-btn cat-btn--sm cat-btn--neutro {% if vista_actual == 'catalogo:modelos_lista' %}is-activo{% endif %}">
+        <i class="fa fa-sitemap" aria-hidden="true"></i> Productos madre
+    </a>
+    <a href="{% url 'catalogo:productos_lista' %}" class="cat-btn cat-btn--sm cat-btn--neutro {% if vista_actual == 'catalogo:productos_lista' and not sin_madre %}is-activo{% endif %}">
+        <i class="fa fa-cubes" aria-hidden="true"></i> Productos
+    </a>
+    <a href="{% url 'catalogo:productos_lista' %}?sin_madre=1" class="cat-btn cat-btn--sm cat-btn--alerta {% if sin_madre %}is-activo{% endif %}">
+        <i class="fa fa-exclamation-triangle" aria-hidden="true"></i> Sin producto madre ({{ n_sin_madre }})
+    </a>
+    {% if tiene_corrida %}
+    <form method="post" action="{% url 'catalogo:recalcular' %}" class="cat-empuje form-recalcular">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ url_volver|default:request.get_full_path }}">
+        <button type="submit" class="cat-btn cat-btn--sm {% if hay_cambios_sin_recalcular %}cat-btn--alerta{% else %}cat-btn--neutro{% endif %}">
+            <i class="fa fa-refresh" aria-hidden="true"></i> Recalcular pronósticos
+        </button>
+    </form>
+    {% endif %}
+</div>
+{% if hay_cambios_sin_recalcular %}
+<div class="alert alert-warning">
+    <p class="mb-0">El catálogo cambió después del último pronóstico. Pulsa <strong>Recalcular pronósticos</strong> para reflejar los cambios.</p>
+</div>
+{% endif %}
+<div class="upload-overlay overlay-recalcular" id="overlay-recalcular" hidden>
+    <div class="upload-overlay-spinner"></div>
+    <p class="upload-overlay-texto">Recalculando pronósticos…</p>
+    <p class="upload-overlay-subtexto">Se calcula el detalle por presentación y el consolidado por producto madre. No cierres esta pestaña.</p>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".form-recalcular").forEach(function (form) {
+        form.addEventListener("submit", function () {
+            var overlay = document.getElementById("overlay-recalcular");
+            if (overlay) overlay.hidden = false;
+            form.querySelector("button").disabled = true;
+        });
+    });
+});
+</script>

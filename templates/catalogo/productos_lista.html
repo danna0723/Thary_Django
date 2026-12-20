@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block titulo %}Productos — Catálogo sanitario{% endblock %}
+{% block encabezado %}Productos{% endblock %}
+{% block titulo_pagina %}Catálogo sanitario: productos{% endblock %}
+{% block subtitulo_pagina %}Cada presentación se cruza con el CSV por su código. Asígnale un producto madre para incluirla en el pronóstico consolidado.{% endblock %}
+
+{% block contenido %}{% localize off %}
+{% include "catalogo/_barra.html" %}
+
+<div class="card">
+    <div class="card-block">
+        <form method="get" class="form-inline mb-3">
+            <input type="search" name="q" value="{{ q }}" class="form-control mr-2 mb-2" placeholder="Buscar código, descripción o CUM">
+            <select name="madre" class="form-control mr-2 mb-2">
+                <option value="">Todos los productos madre</option>
+                {% for m in madres %}
+                <option value="{{ m.pk }}" {% if madre_sel and madre_sel.pk == m.pk %}selected{% endif %}>{{ m.codigo }} — {{ m.descripcion }}</option>
+                {% endfor %}
+            </select>
+            <div class="form-check mr-2 mb-2">
+                <input type="checkbox" name="sin_madre" value="1" id="filtro-sin-madre" class="form-check-input" {% if sin_madre %}checked{% endif %}>
+                <label for="filtro-sin-madre" class="form-check-label">Solo sin producto madre</label>
+            </div>
+            <button type="submit" class="cat-btn cat-btn--neutro mb-2 mr-2"><i class="fa fa-filter" aria-hidden="true"></i> Filtrar</button>
+            <a href="{% url 'catalogo:producto_crear' %}{% if madre_sel %}?madre={{ madre_sel.pk }}{% endif %}" class="cat-btn cat-btn--primario mb-2 ml-auto"><i class="fa fa-plus" aria-hidden="true"></i> Nuevo producto</a>
+        </form>
+        <div class="table-responsive">
+            <table class="table table-striped table-hover" id="tabla-productos">
+                <thead>
+                    <tr>
+                        <th>Código</th><th>Descripción</th><th>Producto madre</th><th>CUM</th>
+                        <th>Unidad</th><th>Registro sanitario</th><th>Estado</th><th class="cat-col-acciones">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in productos %}
+                    <tr class="{% if not p.modelo_producto %}table-warning{% endif %} {% if not p.habilitado %}text-muted{% endif %}">
+                        <td>{{ p.codigo }}</td>
+                        <td>{{ p.descripcion }}</td>
+                        <td>
+                            {% if p.modelo_producto %}
+                            <a href="{% url 'catalogo:modelo_detalle' p.modelo_producto.codigo %}">{{ p.modelo_producto.codigo }}</a>
+                            <small class="d-block text-muted">{{ p.modelo_producto.descripcion }}</small>
+                            {% else %}
+                            <span class="badge badge-warning">Sin producto madre</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ p.cum|default:"—" }}</td>
+                        <td>{{ p.unidad_medida|default:"—" }}</td>
+                        <td>{{ p.registro_sanitario|default:"—" }}</td>
+                        <td>{% if p.habilitado %}<span class="badge badge-success">Habilitado</span>{% else %}<span class="badge badge-secondary">Deshabilitado</span>{% endif %}</td>
+                        <td class="cat-col-acciones">
+                            <div class="cat-acciones">
+                                <a href="{% url 'catalogo:producto_detalle' p.pk %}" class="cat-btn cat-btn--sm cat-btn--tonal btn-detalle-producto"><i class="fa fa-eye" aria-hidden="true"></i> Detalle</a>
+                                <a href="{% url 'catalogo:producto_editar' p.pk %}?next={{ request.get_full_path|urlencode }}" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-pencil" aria-hidden="true"></i> Editar</a>
+                                <form method="post" action="{% url 'catalogo:producto_toggle' p.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="cat-btn cat-btn--sm {% if p.habilitado %}cat-btn--peligro{% else %}cat-btn--exito{% endif %}">
+                                    {% if p.habilitado %}<i class="fa fa-ban" aria-hidden="true"></i> Deshabilitar{% else %}<i class="fa fa-check-circle" aria-hidden="true"></i> Habilitar{% endif %}
+                                </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="8" class="text-muted">No hay productos con estos filtros.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% include "catalogo/_modal_producto.html" %}
+{% endlocalize %}{% endblock %}

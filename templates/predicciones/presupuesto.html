@@ -216,10 +216,7 @@ Qué productos hay que pedir ya, cuánto va a costar y cómo se compara contra t
                             {% for fila in alertas %}
                             <tr class="table-danger">
                                 <td>
-                                    {{ fila.producto_id }}
-                                    {% if fila.nombre_producto %}
-                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
-                                    {% endif %}
+                                    {% include "predicciones/_celda_producto.html" %}
                                 </td>
                                 <td>
                                     {% if fila.categoria %}
@@ -383,10 +380,7 @@ Qué productos hay que pedir ya, cuánto va a costar y cómo se compara contra t
                             {% for fila in proximos %}
                             <tr>
                                 <td>
-                                    {{ fila.producto_id }}
-                                    {% if fila.nombre_producto %}
-                                    <small class="d-block text-muted">{{ fila.nombre_producto }}</small>
-                                    {% endif %}
+                                    {% include "predicciones/_celda_producto.html" %}
                                 </td>
                                 <td>
                                     {% if fila.categoria %}

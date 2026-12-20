@@ -14,6 +14,7 @@ urlpatterns = [
     path("", include("core.urls")),
     path("", include("usuarios.urls")),
     path("", include("predicciones.urls")),
+    path("catalogo/", include("catalogo.urls")),
 ]
 
 if settings.ASISTENTE_HABILITADO:

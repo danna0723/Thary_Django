@@ -94,12 +94,18 @@ def _registros_para_modelo(df, modelo):
     ]
 
 
-def guardar_resultado(resultado, empresa):
+def guardar_resultado(resultado, empresa, nivel=Ejecucion.CONSOLIDADO, ejecucion_detalle=None, ruta_csv_origen=""):
     """Guarda el resultado completo de una corrida del pipeline para una
-    empresa (instancia o id). Devuelve el id de la ejecución creada."""
+    empresa (instancia o id). Devuelve el id de la ejecución creada.
+
+    nivel / ejecucion_detalle: en el dominio salud la corrida consolidada
+    (por producto madre) apunta a la de detalle (por presentación)."""
     with transaction.atomic():
         ejecucion = Ejecucion.objects.create(
             empresa_id=getattr(empresa, "pk", empresa),
+            nivel=nivel,
+            ejecucion_detalle_id=getattr(ejecucion_detalle, "pk", ejecucion_detalle),
+            ruta_csv_origen=str(ruta_csv_origen or ""),
             horizonte_meses=resultado.get("horizonte_meses"),
             presupuesto_capital_trabajo=resultado.get("presupuesto_capital_trabajo"),
             presupuesto_por_producto=resultado.get("presupuesto_por_producto"),
@@ -130,11 +136,21 @@ def guardar_resultado(resultado, empresa):
     return ejecucion.pk
 
 
-def cargar_ultima_corrida(empresa):
+def ultima_ejecucion(empresa, nivel=Ejecucion.CONSOLIDADO):
+    """Ejecucion más reciente de la empresa en ese nivel, o None."""
+    return Ejecucion.objects.de_empresa(empresa).filter(nivel=nivel).order_by("-fecha_corrida", "-id").first()
+
+
+def cargar_ultima_corrida(empresa, nivel=Ejecucion.CONSOLIDADO):
     """Resultado de la corrida más reciente de una empresa (mismo formato de
     dict que ejecutar_sistema(), sin la clave "archivos"), o None si
-    todavía no procesó ningún CSV."""
-    ejecucion = Ejecucion.objects.de_empresa(empresa).order_by("-fecha_corrida", "-id").first()
+    todavía no procesó ningún CSV. Por defecto la consolidada, que es la
+    que muestran las pantallas."""
+    return cargar_corrida(ultima_ejecucion(empresa, nivel))
+
+
+def cargar_corrida(ejecucion):
+    """Resultado de una Ejecucion concreta (o None si ejecucion es None)."""
     if ejecucion is None:
         return None
 

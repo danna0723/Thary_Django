@@ -1632,3 +1632,277 @@ a.inicio-card.inicio-card-alerta {
     padding: 0;
     width: auto;
 }
+
+/* ============================================================
+   Catálogo sanitario: botones, pestañas, modal y lista de vínculo
+   ------------------------------------------------------------
+   Mismo mecanismo de tema que el resto de la hoja: los valores de :root
+   son los del modo oscuro (por defecto) y [data-theme="light"] (en el
+   <html>) los redefine. Este bloque va al final del archivo y, dentro de
+   él, el bloque claro va DESPUÉS del oscuro: los dos selectores tienen la
+   misma especificidad, así que gana el último.
+
+   Botones: .cat-btn + una variante
+     --primario  acción principal de la pantalla (Nuevo, Crear, Guardar)
+     --tonal     acción principal de una fila (Detalle)
+     --neutro    utilidad (Editar, Filtrar, Volver, Recalcular)
+     --exito / --alerta / --peligro  estado o acción destructiva
+                 (Habilitar / Quitar de esta madre / Deshabilitar)
+     --enlace    acción terciaria sin caja (Cancelar)
+   Tamaño compacto: --sm. Columna de acciones de una tabla: .cat-acciones.
+   Nota: el rojo de --peligro es una excepción acotada a la regla de
+   arriba ("el rojo no es color de interfaz"): solo marca acciones que
+   sacan un producto del pronóstico, en un tono suave, no el rojo de texto.
+   ============================================================ */
+:root {
+    --cat-radio: .625rem;
+    --cat-radio-sm: .5rem;
+    --cat-anillo: rgba(127, 209, 202, .55);
+
+    --cat-primario-bg: #4d9c96;
+    --cat-primario-bg-hover: #5fb5ae;
+    --cat-primario-texto: #04201c;
+    --cat-primario-sombra: 0 6px 16px -8px rgba(77, 156, 150, .7);
+
+    --cat-tonal-bg: rgba(77, 156, 150, .14);
+    --cat-tonal-bg-hover: rgba(77, 156, 150, .26);
+    --cat-tonal-borde: rgba(77, 156, 150, .5);
+    --cat-tonal-texto: #8fd8d1;
+
+    --cat-neutro-bg: rgba(255, 255, 255, .04);
+    --cat-neutro-bg-hover: rgba(255, 255, 255, .09);
+    --cat-neutro-borde: rgba(255, 255, 255, .16);
+    --cat-neutro-borde-hover: rgba(255, 255, 255, .28);
+    --cat-neutro-texto: #e4e6eb;
+
+    --cat-exito-bg: rgba(52, 168, 103, .13);
+    --cat-exito-bg-hover: rgba(52, 168, 103, .24);
+    --cat-exito-borde: rgba(52, 168, 103, .42);
+    --cat-exito-texto: #8edbb0;
+
+    --cat-alerta-bg: rgba(232, 160, 50, .12);
+    --cat-alerta-bg-hover: rgba(232, 160, 50, .22);
+    --cat-alerta-borde: rgba(232, 160, 50, .42);
+    --cat-alerta-texto: #f0c88a;
+
+    --cat-peligro-bg: rgba(229, 96, 96, .12);
+    --cat-peligro-bg-hover: rgba(229, 96, 96, .22);
+    --cat-peligro-borde: rgba(229, 96, 96, .42);
+    --cat-peligro-texto: #f2abab;
+}
+
+[data-theme="light"] {
+    --cat-anillo: rgba(15, 118, 110, .4);
+
+    --cat-primario-bg: #0f766e;
+    --cat-primario-bg-hover: #0b5f58;
+    --cat-primario-texto: #ffffff;
+    --cat-primario-sombra: 0 6px 14px -8px rgba(15, 118, 110, .55);
+
+    --cat-tonal-bg: rgba(15, 118, 110, .08);
+    --cat-tonal-bg-hover: rgba(15, 118, 110, .15);
+    --cat-tonal-borde: rgba(15, 118, 110, .38);
+    --cat-tonal-texto: #0c5a53;
+
+    --cat-neutro-bg: #ffffff;
+    --cat-neutro-bg-hover: #f3f4f6;
+    --cat-neutro-borde: rgba(17, 24, 39, .16);
+    --cat-neutro-borde-hover: rgba(17, 24, 39, .3);
+    --cat-neutro-texto: #374151;
+
+    --cat-exito-bg: rgba(22, 163, 74, .08);
+    --cat-exito-bg-hover: rgba(22, 163, 74, .15);
+    --cat-exito-borde: rgba(21, 128, 61, .35);
+    --cat-exito-texto: #166534;
+
+    --cat-alerta-bg: rgba(217, 119, 6, .08);
+    --cat-alerta-bg-hover: rgba(217, 119, 6, .15);
+    --cat-alerta-borde: rgba(180, 83, 9, .35);
+    --cat-alerta-texto: #92400e;
+
+    --cat-peligro-bg: rgba(220, 38, 38, .06);
+    --cat-peligro-bg-hover: rgba(220, 38, 38, .12);
+    --cat-peligro-borde: rgba(185, 28, 28, .32);
+    --cat-peligro-texto: #b42318;
+}
+
+/* --- Base ------------------------------------------------------------------ */
+.cat-btn {
+    --cat-b-bg: var(--cat-neutro-bg);
+    --cat-b-bg-hover: var(--cat-neutro-bg-hover);
+    --cat-b-borde: var(--cat-neutro-borde);
+    --cat-b-borde-hover: var(--cat-neutro-borde-hover);
+    --cat-b-texto: var(--cat-neutro-texto);
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .5rem 1rem;
+    border: 1px solid var(--cat-b-borde);
+    border-radius: var(--cat-radio);
+    background-color: var(--cat-b-bg);
+    color: var(--cat-b-texto);
+    font-family: inherit;
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease,
+                box-shadow .15s ease, transform .08s ease;
+}
+.cat-btn:hover,
+.cat-btn:focus {
+    background-color: var(--cat-b-bg-hover);
+    border-color: var(--cat-b-borde-hover);
+    color: var(--cat-b-texto);
+    text-decoration: none;
+}
+.cat-btn:focus { outline: none; }
+.cat-btn:focus-visible { box-shadow: 0 0 0 3px var(--cat-anillo); }
+.cat-btn:active { transform: translateY(1px); }
+.cat-btn:disabled,
+.cat-btn[aria-disabled="true"] {
+    opacity: .55;
+    cursor: not-allowed;
+    transform: none;
+}
+.cat-btn .fa { font-size: .95em; line-height: 1; }
+
+.cat-btn--sm {
+    gap: .35rem;
+    padding: .3rem .7rem;
+    border-radius: var(--cat-radio-sm);
+    font-size: .8125rem;
+}
+
+/* --- Variantes --------------------------------------------------------------- */
+.cat-btn--primario {
+    --cat-b-bg: var(--cat-primario-bg);
+    --cat-b-bg-hover: var(--cat-primario-bg-hover);
+    --cat-b-borde: var(--cat-primario-bg);
+    --cat-b-borde-hover: var(--cat-primario-bg-hover);
+    --cat-b-texto: var(--cat-primario-texto);
+    box-shadow: var(--cat-primario-sombra);
+}
+.cat-btn--primario:focus-visible { box-shadow: var(--cat-primario-sombra), 0 0 0 3px var(--cat-anillo); }
+
+.cat-btn--tonal {
+    --cat-b-bg: var(--cat-tonal-bg);
+    --cat-b-bg-hover: var(--cat-tonal-bg-hover);
+    --cat-b-borde: var(--cat-tonal-borde);
+    --cat-b-borde-hover: var(--cat-tonal-borde);
+    --cat-b-texto: var(--cat-tonal-texto);
+}
+
+.cat-btn--exito {
+    --cat-b-bg: var(--cat-exito-bg);
+    --cat-b-bg-hover: var(--cat-exito-bg-hover);
+    --cat-b-borde: var(--cat-exito-borde);
+    --cat-b-borde-hover: var(--cat-exito-borde);
+    --cat-b-texto: var(--cat-exito-texto);
+}
+
+.cat-btn--alerta {
+    --cat-b-bg: var(--cat-alerta-bg);
+    --cat-b-bg-hover: var(--cat-alerta-bg-hover);
+    --cat-b-borde: var(--cat-alerta-borde);
+    --cat-b-borde-hover: var(--cat-alerta-borde);
+    --cat-b-texto: var(--cat-alerta-texto);
+}
+
+.cat-btn--peligro {
+    --cat-b-bg: var(--cat-peligro-bg);
+    --cat-b-bg-hover: var(--cat-peligro-bg-hover);
+    --cat-b-borde: var(--cat-peligro-borde);
+    --cat-b-borde-hover: var(--cat-peligro-borde);
+    --cat-b-texto: var(--cat-peligro-texto);
+}
+
+.cat-btn--enlace {
+    --cat-b-bg: transparent;
+    --cat-b-bg-hover: var(--cat-neutro-bg-hover);
+    --cat-b-borde: transparent;
+    --cat-b-borde-hover: transparent;
+    --cat-b-texto: var(--md-text-muted);
+}
+.cat-btn--enlace:hover,
+.cat-btn--enlace:focus { color: var(--md-text); }
+
+/* Botón de navegación activo en la barra del catálogo. */
+.cat-btn.is-activo { font-weight: 600; }
+.cat-btn--neutro.is-activo {
+    --cat-b-bg: var(--cat-tonal-bg);
+    --cat-b-borde: var(--cat-tonal-borde);
+    --cat-b-texto: var(--cat-tonal-texto);
+}
+
+/* --- Agrupaciones -------------------------------------------------------------- */
+/* Columna de acciones de una tabla: fila compacta, alineada, sin desbordar. */
+.cat-acciones {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: .375rem;
+}
+.cat-acciones form { display: inline-flex; margin: 0; }
+.cat-col-acciones { width: 1%; white-space: nowrap; }
+
+/* Barras de botones (filtros, barra del catálogo, pie de formularios). */
+.cat-botonera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+.cat-botonera form { display: inline-flex; margin: 0; }
+.cat-botonera .cat-empuje { margin-left: auto; }
+.cat-barra { margin-bottom: 1rem; }
+
+.cat-contador {
+    display: inline-block;
+    min-width: 2rem;
+    padding: .1rem .5rem;
+    border-radius: 999px;
+    background-color: var(--cat-neutro-bg);
+    border: 1px solid var(--cat-neutro-borde);
+    color: var(--md-text);
+    font-size: .8125rem;
+    font-weight: 500;
+    text-align: center;
+}
+
+/* --- Pestañas y modal (Bootstrap) con los colores del tema ----------------------- */
+.nav-tabs { border-bottom-color: var(--md-border); }
+.nav-tabs .nav-link { color: var(--md-text-muted); }
+.nav-tabs .nav-link:hover { border-color: var(--md-border); color: var(--md-text); }
+.nav-tabs .nav-link.active {
+    background-color: var(--md-card-bg);
+    border-color: var(--md-border) var(--md-border) var(--md-card-bg);
+    color: var(--md-primary);
+}
+.nav-tabs .nav-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cat-anillo); }
+.modal-content {
+    background-color: var(--md-card-bg);
+    color: var(--md-text);
+    border: 1px solid var(--md-border);
+    border-radius: var(--md-card-radius);
+    box-shadow: var(--md-card-shadow);
+}
+.modal-header { border-bottom-color: var(--md-border); }
+.modal-content .close { color: var(--md-text); text-shadow: none; }
+.ficha-producto th { color: var(--md-text-muted); font-weight: 500; width: 40%; }
+.ficha-producto-acciones { margin-top: .25rem; }
+.tabla-vincular { max-height: 360px; overflow-y: auto; }
+
+/* Elementos que antes llevaban style="" en la plantilla. */
+.overlay-recalcular {
+    position: fixed;
+    z-index: 1050;
+    border-radius: 0;
+}
+.grafica-hijos { height: 280px; }

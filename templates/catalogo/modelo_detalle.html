@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+{% load static l10n formato %}
+{% block titulo %}{{ madre.codigo }} — Producto madre{% endblock %}
+{% block encabezado %}{{ madre.codigo }}{% endblock %}
+{% block titulo_pagina %}{{ madre.codigo }} — {{ madre.descripcion }}{% endblock %}
+{% block subtitulo_pagina %}Productos hijos (presentaciones) de este producto madre, su gestión y el pronóstico consolidado.{% endblock %}
+
+{% block contenido %}{% localize off %}
+{% if es_admin %}{% include "catalogo/_barra.html" %}{% endif %}
+
+<p>
+    {% if madre.habilitado %}<span class="badge badge-success">Habilitado</span>{% else %}<span class="badge badge-secondary">Deshabilitado</span>{% endif %}
+    <span class="badge badge-info">{{ madre.get_tipo_display }}</span>
+    <span class="badge badge-light">UMB: {{ madre.get_umb_display }}</span>
+    {% if es_admin %}
+    <a href="{% url 'catalogo:modelo_editar' madre.pk %}?next={{ url_volver|urlencode }}" class="cat-btn cat-btn--sm cat-btn--neutro ml-2"><i class="fa fa-pencil" aria-hidden="true"></i> Editar producto madre</a>
+    {% endif %}
+</p>
+
+<ul class="nav nav-tabs mb-3" id="pestanas-madre" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link {% if pestana == 'hijos' %}active{% endif %}" id="tab-hijos" data-toggle="tab" href="#panel-hijos" role="tab" aria-controls="panel-hijos" aria-selected="{% if pestana == 'hijos' %}true{% else %}false{% endif %}">
+            <i class="fa fa-cubes"></i> Productos hijos ({{ hijos|length }})
+        </a>
+    </li>
+    {% if es_admin %}
+    <li class="nav-item">
+        <a class="nav-link {% if pestana == 'agregar' %}active{% endif %}" id="tab-agregar" data-toggle="tab" href="#panel-agregar" role="tab" aria-controls="panel-agregar" aria-selected="{% if pestana == 'agregar' %}true{% else %}false{% endif %}">
+            <i class="fa fa-plus"></i> Agregar productos
+        </a>
+    </li>
+    {% endif %}
+    <li class="nav-item">
+        <a class="nav-link {% if pestana == 'pronostico' %}active{% endif %}" id="tab-pronostico" data-toggle="tab" href="#panel-pronostico" role="tab" aria-controls="panel-pronostico" aria-selected="{% if pestana == 'pronostico' %}true{% else %}false{% endif %}">
+            <i class="fa fa-line-chart"></i> Pronóstico
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    {# --- a) Productos hijos del catálogo ------------------------------------ #}
+    <div class="tab-pane fade {% if pestana == 'hijos' %}show active{% endif %}" id="panel-hijos" role="tabpanel" aria-labelledby="tab-hijos">
+        <div class="card">
+            <div class="card-block">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover" id="tabla-hijos-catalogo">
+                        <thead>
+                            <tr>
+                                <th>Código</th><th>Descripción</th><th>CUM</th><th>Unidad</th>
+                                <th>IUM</th><th>Registro sanitario</th><th>Estado</th><th class="cat-col-acciones">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in hijos %}
+                            <tr class="{% if not p.habilitado %}text-muted{% endif %}">
+                                <td>{{ p.codigo }}</td>
+                                <td>{{ p.descripcion }}</td>
+                                <td>{{ p.cum|default:"—" }}</td>
+                                <td>{{ p.unidad_medida|default:"—" }}</td>
+                                <td>{{ p.ium|default:"—" }}</td>
+                                <td>{{ p.registro_sanitario|default:"—" }}</td>
+                                <td>{% if p.habilitado %}<span class="badge badge-success">Habilitado</span>{% else %}<span class="badge badge-secondary">Deshabilitado</span>{% endif %}</td>
+                                <td class="cat-col-acciones">
+                                    <div class="cat-acciones">
+                                        <a href="{% url 'catalogo:producto_detalle' p.pk %}" class="cat-btn cat-btn--sm cat-btn--tonal btn-detalle-producto"><i class="fa fa-eye" aria-hidden="true"></i> Detalle</a>
+                                        {% if es_admin %}
+                                        <a href="{% url 'catalogo:producto_editar' p.pk %}?next={{ url_volver|urlencode }}" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-pencil" aria-hidden="true"></i> Editar</a>
+                                        <form method="post" action="{% url 'catalogo:producto_toggle' p.pk %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ url_volver }}">
+                                            <button type="submit" class="cat-btn cat-btn--sm {% if p.habilitado %}cat-btn--peligro{% else %}cat-btn--exito{% endif %}">
+                                    {% if p.habilitado %}<i class="fa fa-ban" aria-hidden="true"></i> Deshabilitar{% else %}<i class="fa fa-check-circle" aria-hidden="true"></i> Habilitar{% endif %}
+                                </button>
+                                        </form>
+                                        <form method="post" action="{% url 'catalogo:modelo_quitar_hijo' madre.codigo p.pk %}" class="form-quitar-hijo">
+                                            {% csrf_token %}
+                                            <button type="submit" class="cat-btn cat-btn--sm cat-btn--alerta" title="Queda sin producto madre; no se borra">
+                                                <i class="fa fa-chain-broken" aria-hidden="true"></i> Quitar de esta madre
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="8" class="text-muted">
+                                Este producto madre aún no tiene productos hijos.
+                                {% if es_admin %}Agrégalos en la pestaña <a href="?pestana=agregar">Agregar productos</a>.{% endif %}
+                            </td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# --- b) Agregar productos hijos (solo admin) ---------------------------- #}
+    {% if es_admin %}
+    <div class="tab-pane fade {% if pestana == 'agregar' %}show active{% endif %}" id="panel-agregar" role="tabpanel" aria-labelledby="tab-agregar">
+        <div class="row">
+            <div class="col-12 col-xl-5">
+                <div class="card" id="card-nuevo-hijo">
+                    <div class="card-block">
+                        <div class="card-title-block">
+                            <h3 class="title">Crear un producto hijo nuevo</h3>
+                        </div>
+                        <p class="text-muted small">Quedará vinculado a <strong>{{ madre.codigo }}</strong>. El código debe coincidir con el del CSV de ventas.</p>
+                        <form method="post" action="{% url 'catalogo:modelo_agregar_hijo' madre.codigo %}" novalidate>
+                            {% csrf_token %}
+                            {% if form_hijo.non_field_errors %}<div class="alert alert-danger">{{ form_hijo.non_field_errors }}</div>{% endif %}
+                            <div class="row">
+                                {% for campo in form_hijo %}
+                                <div class="form-group col-12 col-md-6">
+                                    {% if campo.field.widget.input_type == "checkbox" %}
+                                    <div class="form-check mt-4">
+                                        {{ campo }} <label for="{{ campo.id_for_label }}" class="form-check-label">{{ campo.label }}</label>
+                                    </div>
+                                    {% else %}
+                                    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                                    {{ campo }}
+                                    {% endif %}
+                                    {% for error in campo.errors %}<small class="text-danger d-block">{{ error }}</small>{% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <button type="submit" class="cat-btn cat-btn--primario"><i class="fa fa-plus" aria-hidden="true"></i> Agregar hijo a {{ madre.codigo }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-xl-7">
+                <div class="card" id="card-vincular">
+                    <div class="card-block">
+                        <div class="card-title-block">
+                            <h3 class="title">Vincular productos sin madre</h3>
+                        </div>
+                        <p class="text-muted small">
+                            Productos de tu catálogo que aún no tienen producto madre (por ejemplo, los que se
+                            agregaron solos al subir el CSV). Marca los que pertenecen a {{ madre.codigo }}.
+                        </p>
+                        <form method="get" class="form-inline mb-2">
+                            <input type="hidden" name="pestana" value="agregar">
+                            <input type="search" name="buscar" value="{{ buscar }}" class="form-control form-control-sm mr-2 mb-2" placeholder="Buscar código, descripción o CUM">
+                            <button type="submit" class="cat-btn cat-btn--sm cat-btn--neutro mb-2"><i class="fa fa-search" aria-hidden="true"></i> Buscar</button>
+                            {% if buscar %}<a href="?pestana=agregar" class="cat-btn cat-btn--sm cat-btn--enlace mb-2">Quitar búsqueda</a>{% endif %}
+                        </form>
+                        {% if sin_madre %}
+                        <form method="post" action="{% url 'catalogo:modelo_vincular_hijos' madre.codigo %}" id="form-vincular">
+                            {% csrf_token %}
+                            <input type="search" class="form-control form-control-sm mb-2" id="filtro-sin-madre" placeholder="Filtrar esta lista…" aria-label="Filtrar esta lista">
+                            <div class="table-responsive tabla-vincular">
+                                <table class="table table-sm table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th><input type="checkbox" id="marcar-todos" title="Marcar todos los visibles"></th>
+                                            <th>Código</th><th>Descripción</th><th>CUM</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for p in sin_madre %}
+                                        <tr class="fila-sin-madre">
+                                            <td><input type="checkbox" name="productos" value="{{ p.pk }}" id="vincular-{{ p.pk }}"></td>
+                                            <td><label for="vincular-{{ p.pk }}" class="mb-0">{{ p.codigo }}</label></td>
+                                            <td>{{ p.descripcion }}</td>
+                                            <td>{{ p.cum|default:"—" }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% if total_sin_madre > max_sin_madre %}
+                            <p class="text-muted small">Se muestran {{ max_sin_madre }} de {{ total_sin_madre }}. Usa el buscador para encontrar el resto.</p>
+                            {% endif %}
+                            <button type="submit" class="cat-btn cat-btn--primario"><i class="fa fa-link" aria-hidden="true"></i> Vincular seleccionados a {{ madre.codigo }}</button>
+                        </form>
+                        {% else %}
+                        <p class="text-muted mb-0">{% if buscar %}Ningún producto sin madre coincide con la búsqueda.{% else %}No hay productos sin producto madre.{% endif %}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {# --- c) Pronóstico consolidado y por hijo -------------------------------- #}
+    <div class="tab-pane fade {% if pestana == 'pronostico' %}show active{% endif %}" id="panel-pronostico" role="tabpanel" aria-labelledby="tab-pronostico">
+        <div class="card" id="pronostico-madre">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">Pronóstico consolidado</h3>
+                </div>
+                {% if fila_madre %}
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                {% for mes in meses %}<th>{{ mes }}</th>{% endfor %}
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                {% for valor in fila_madre.valores %}
+                                <td>
+                                    <strong>{{ valor }}</strong>
+                                    {% with rango=fila_madre.rangos|item:forloop.counter0 %}{% if rango and rango.0 != rango.1 %}
+                                    <small class="d-block text-muted">{{ rango.0 }} – {{ rango.1 }}</small>
+                                    {% endif %}{% endwith %}
+                                </td>
+                                {% endfor %}
+                                <td><strong>{{ fila_madre.total }}</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                {% if reorden_madre %}
+                <p class="mb-0">
+                    Inventario actual (suma de presentaciones):
+                    <strong>{% if reorden_madre.inventario_actual is not None %}{{ reorden_madre.inventario_actual|fmt2 }}{% else %}—{% endif %}</strong>
+                    · Punto de reorden: <strong>{{ reorden_madre.punto_reorden|fmt2 }}</strong>
+                    · Estado:
+                    {% if reorden_madre.ordenar == "SI" %}<span class="badge badge-danger">Pedir ya</span>{% else %}<span class="badge badge-success">OK</span>{% endif %}
+                </p>
+                {% endif %}
+                {% elif consolidado %}
+                <p class="text-muted mb-0">
+                    Este producto madre no tiene pronóstico en la última corrida (no tiene presentaciones con
+                    ventas en el archivo, están deshabilitadas, o el historial es menor a 4 meses).
+                </p>
+                {% else %}
+                <p class="text-muted mb-0">Todavía no se ha procesado ningún archivo de ventas.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card" id="pronostico-hijos">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title">Detalle por presentación</h3>
+                </div>
+                {% if consolidado and not detalle %}
+                <div class="alert alert-info">
+                    <p class="mb-0">
+                        La última corrida no tiene detalle por presentación (se procesó antes de activar el sector Salud).
+                        {% if es_admin %}Recalcula los pronósticos para generarlo.{% endif %}
+                    </p>
+                </div>
+                {% endif %}
+
+                {% if series %}
+                <div id="grafica-hijos" class="grafica-hijos mb-3"></div>
+                {% endif %}
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover" id="tabla-hijos">
+                        <thead>
+                            <tr>
+                                <th>Presentación</th>
+                                {% for mes in meses_detalle %}<th>{{ mes }}</th>{% endfor %}
+                                <th>Total</th>
+                                <th>Inventario actual</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in filas_hijos %}
+                            <tr class="{% if not fila.producto.habilitado %}text-muted{% endif %}">
+                                <td>
+                                    {{ fila.producto.codigo }}
+                                    <small class="d-block text-muted">{{ fila.producto.descripcion }}</small>
+                                    {% if not fila.producto.habilitado %}<span class="badge badge-secondary">Deshabilitado</span>{% endif %}
+                                </td>
+                                {% if fila.pronostico %}
+                                {% for valor in fila.pronostico.valores %}<td>{{ valor }}</td>{% endfor %}
+                                <td><strong>{{ fila.pronostico.total }}</strong></td>
+                                {% else %}
+                                {% for mes in meses_detalle %}<td class="text-muted">—</td>{% endfor %}
+                                <td class="text-muted">Sin pronóstico</td>
+                                {% endif %}
+                                <td>{% if fila.reorden and fila.reorden.inventario_actual is not None %}{{ fila.reorden.inventario_actual|fmt2 }}{% else %}—{% endif %}</td>
+                                <td>
+                                    {% if fila.reorden %}
+                                    {% if fila.reorden.ordenar == "SI" %}<span class="badge badge-danger">Pedir ya</span>{% else %}<span class="badge badge-success">OK</span>{% endif %}
+                                    {% else %}—{% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="{{ meses_detalle|length|add:4 }}" class="text-muted">Este producto madre aún no tiene presentaciones asignadas.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="cat-botonera mb-3">
+    {% if es_admin %}<a href="{% url 'catalogo:modelos_lista' %}" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-arrow-left" aria-hidden="true"></i> Volver a productos madre</a>{% endif %}
+    <a href="{% url 'predicciones:dashboard' %}" class="cat-btn cat-btn--sm cat-btn--enlace">Ir al pronóstico de demanda</a>
+</div>
+
+{% include "catalogo/_modal_producto.html" %}
+
+{{ grafico|json_script:"datos-hijos" }}
+{{ series|json_script:"series-hijos" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Quitar un hijo: pide confirmación (no se borra, queda sin madre).
+    document.querySelectorAll(".form-quitar-hijo").forEach(function (form) {
+        form.addEventListener("submit", function (e) {
+            if (!window.confirm("¿Quitar este producto de {{ madre.codigo|escapejs }}? Quedará sin producto madre (no se borra).")) {
+                e.preventDefault();
+            }
+        });
+    });
+
+    // Vincular: filtro de la lista y "marcar todos" (solo las filas visibles).
+    var filtro = document.getElementById("filtro-sin-madre");
+    var filas = Array.prototype.slice.call(document.querySelectorAll(".fila-sin-madre"));
+    if (filtro) {
+        filtro.addEventListener("input", function () {
+            var texto = filtro.value.trim().toLowerCase();
+            filas.forEach(function (fila) {
+                fila.hidden = texto && fila.textContent.toLowerCase().indexOf(texto) === -1;
+            });
+        });
+    }
+    var todos = document.getElementById("marcar-todos");
+    if (todos) {
+        todos.addEventListener("change", function () {
+            filas.forEach(function (fila) {
+                if (!fila.hidden) fila.querySelector("input[type=checkbox]").checked = todos.checked;
+            });
+        });
+    }
+
+    // La gráfica de Morris no se dibuja bien dentro de una pestaña oculta:
+    // se crea la primera vez que se muestra la pestaña de pronóstico.
+    var series = JSON.parse(document.getElementById("series-hijos").textContent);
+    var dibujada = false;
+    function dibujar() {
+        if (dibujada || !series.length || typeof Morris === "undefined") return;
+        dibujada = true;
+        Morris.Line({
+            element: "grafica-hijos",
+            data: JSON.parse(document.getElementById("datos-hijos").textContent),
+            xkey: "mes",
+            ykeys: series.map(function (s) { return s.clave; }),
+            labels: series.map(function (s) { return s.etiqueta; }),
+            parseTime: false,
+            hideHover: "auto",
+            resize: true
+        });
+    }
+    if (document.getElementById("panel-pronostico").classList.contains("active")) dibujar();
+    if (typeof jQuery !== "undefined") {
+        jQuery("#tab-pronostico").on("shown.bs.tab", dibujar);
+    }
+});
+</script>
+{% endlocalize %}{% endblock %}

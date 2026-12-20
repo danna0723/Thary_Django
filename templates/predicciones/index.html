@@ -7,6 +7,63 @@
 {% block subtitulo_pagina %}Sube tu archivo CSV de ventas para generar el pronóstico.{% endblock %}
 
 {% block contenido %}
+<div class="row">
+    <div class="col-12 {% if empresa.es_salud %}col-lg-6{% endif %}">
+        <div class="card">
+            <div class="card-block">
+                <div class="paso-encabezado">
+                    <span class="paso-numero">0</span>
+                    <div>
+                        <h3 class="paso-titulo">Sector de tu empresa</h3>
+                        <p class="paso-ayuda">
+                            En el sector Salud puedes agrupar presentaciones bajo un producto madre
+                            (p. ej. ACETAMINOFEN &rarr; ACETAMINOFEN DOLEX) y ver el pronóstico consolidado.
+                        </p>
+                    </div>
+                </div>
+                <form action="{% url 'predicciones:dominio' %}" method="post" class="form-inline" id="form-dominio">
+                    {% csrf_token %}
+                    <label for="dominio" class="sr-only">Sector</label>
+                    <select name="dominio" id="dominio" class="form-control mr-2 mb-2">
+                        {% for valor, etiqueta in dominios %}
+                        <option value="{{ valor }}" {% if valor == empresa.dominio %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary mb-2"><i class="fa fa-save"></i> Guardar sector</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% if empresa.es_salud %}
+    <div class="col-12 col-lg-6">
+        <div class="card" id="acceso-catalogo">
+            <div class="card-block">
+                <div class="card-title-block">
+                    <h3 class="title"><i class="fa fa-medkit"></i> Productos sanitarios</h3>
+                </div>
+                <p class="text-muted small">
+                    Puedes registrar tu catálogo antes de subir el CSV. Los códigos nuevos que aparezcan en
+                    el archivo se agregan solos, sin producto madre, para que los completes después.
+                </p>
+                <p>
+                    <a href="{% url 'catalogo:modelos_lista' %}" class="btn btn-sm btn-primary mb-1">
+                        <i class="fa fa-sitemap"></i> Productos madre ({{ n_madres }})
+                    </a>
+                    <a href="{% url 'catalogo:productos_lista' %}" class="btn btn-sm btn-primary mb-1">
+                        <i class="fa fa-cubes"></i> Productos ({{ n_productos }})
+                    </a>
+                    {% if n_sin_madre %}
+                    <a href="{% url 'catalogo:productos_lista' %}?sin_madre=1" class="btn btn-sm btn-warning mb-1">
+                        <i class="fa fa-exclamation-triangle"></i> Sin producto madre ({{ n_sin_madre }})
+                    </a>
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
 <div class="row" id="fila-subir">
     <div class="col-12 col-lg-6" id="col-subir">
         <div class="card upload-card">

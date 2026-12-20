@@ -23,9 +23,17 @@ class Empresa(models.Model):
 
     # Flask usaba uuid4().hex (VARCHAR(32)). Aquí es un UUID nativo; la
     # carpeta en disco se nombra con .hex para conservar el mismo formato.
+    # Sector de la empresa. En "salud" se habilita el catálogo de productos
+    # sanitarios (madre/hijo) y el pronóstico en dos niveles.
+    SALUD = "salud"
+    COMERCIAL = "comercial"
+    GENERAL = "general"
+    DOMINIOS = [(SALUD, "Salud"), (COMERCIAL, "Comercial"), (GENERAL, "General")]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     nombre_empresa = models.CharField(max_length=120, null=True, blank=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
+    dominio = models.CharField(max_length=20, choices=DOMINIOS, default=GENERAL)
 
     class Meta:
         db_table = "empresas"
@@ -40,6 +48,10 @@ class Empresa(models.Model):
         """Nombre de la subcarpeta de esta empresa en UPLOADS_DIR y
         RESULTADOS_DIR (32 caracteres hexadecimales, como en Flask)."""
         return self.id.hex
+
+    @property
+    def es_salud(self):
+        return self.dominio == self.SALUD
 
 
 class EmpresaQuerySet(models.QuerySet):

@@ -15,9 +15,14 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import SuspiciousFileOperation
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.html import format_html
 from django.utils._os import safe_join
 from django.views.decorators.http import require_GET, require_POST
 
+from catalogo.models import ModeloProducto, Producto
+from catalogo.services import madres_por_codigo
+from core.models import Empresa
 from core.services.actividad import registrar as registrar_actividad
 from core.services.empresa import cargar_nombre_empresa
 from core.services.pedidos import cargar_movimientos, cargar_pedidos, quitar_pedido, registrar_pedido
@@ -33,9 +38,9 @@ from predicciones.presentacion import (
     contexto_inventario,
     contexto_presupuesto,
 )
-from predicciones.services.persistencia import cargar_ultima_corrida, guardar_resultado
+from predicciones.services.flujo import ejecutar_flujo
+from predicciones.services.persistencia import cargar_ultima_corrida
 from predicciones.services.prediccion.combinacion import evaluar_combinacion
-from predicciones.services.sistema_prediccion import ejecutar_sistema
 from usuarios.decorators import admin_required
 
 EXTENSIONES_PERMITIDAS = {"csv"}
@@ -68,6 +73,12 @@ def cargar_ultimo_resultado(empresa):
     return resultado
 
 
+def _contexto_madres(empresa):
+    """En el dominio salud, {codigo: datos} de los productos madre, para que
+    las tablas enlacen esas filas al detalle madre/hijos."""
+    return {"madres": madres_por_codigo(empresa) if empresa.es_salud else {}}
+
+
 def pantalla_sin_datos(request):
     """Qué mostrar si aún no hay CSV procesado. Al admin se le manda a
     subir uno; a un empleado se le muestra una pantalla de espera (mandarlo
@@ -81,7 +92,40 @@ def pantalla_sin_datos(request):
 @admin_required
 @require_GET
 def index(request):
-    return render(request, "predicciones/index.html", {"max_upload_mb": settings.MAX_UPLOAD_MB})
+    empresa = _empresa(request)
+    contexto = {
+        "max_upload_mb": settings.MAX_UPLOAD_MB,
+        "empresa": empresa,
+        "dominios": Empresa.DOMINIOS,
+    }
+    if empresa.es_salud:
+        productos = Producto.objects.de_empresa(empresa)
+        contexto.update({
+            "n_madres": ModeloProducto.objects.de_empresa(empresa).count(),
+            "n_productos": productos.count(),
+            "n_sin_madre": productos.filter(modelo_producto__isnull=True).count(),
+        })
+    return render(request, "predicciones/index.html", contexto)
+
+
+@admin_required
+@require_POST
+def dominio(request):
+    """Guarda el sector de la empresa (salud / comercial / general)."""
+    empresa = _empresa(request)
+    valor = request.POST.get("dominio", "")
+    if valor not in dict(Empresa.DOMINIOS):
+        messages.error(request, "Selecciona un sector válido.")
+        return redirect("predicciones:index")
+    if valor != empresa.dominio:
+        empresa.dominio = valor
+        empresa.save(update_fields=["dominio"])
+        registrar_actividad(
+            empresa, request.user.username, _nombre_usuario(request),
+            "dominio_cambiado", f"Cambió el sector de la empresa a \"{empresa.get_dominio_display()}\".",
+        )
+    messages.success(request, f"Sector de la empresa: {empresa.get_dominio_display()}.")
+    return redirect("predicciones:index")
 
 
 @admin_required
@@ -131,11 +175,10 @@ def procesar(request):
             horizonte_meses = None
 
     try:
-        resultado = ejecutar_sistema(
-            ruta_csv, str(carpeta_resultados(empresa)),
-            presupuesto_capital_trabajo=presupuesto,
-            horizonte_meses=horizonte_meses,
-        )
+        # En el dominio salud corre el flujo de dos niveles (detalle por
+        # presentación + consolidado por producto madre); en el resto, el
+        # pipeline de siempre. Ver predicciones/services/flujo.py.
+        flujo = ejecutar_flujo(empresa, ruta_csv, presupuesto, horizonte_meses)
     except ValueError as e:
         # Errores esperados, ya traducidos a un mensaje accionable.
         messages.error(request, str(e))
@@ -148,7 +191,12 @@ def procesar(request):
         )
         return redirect("predicciones:index")
 
-    guardar_resultado(resultado, empresa)
+    if flujo.productos_creados:
+        messages.info(request, format_html(
+            'Se agregaron {} producto(s) nuevos al catálogo. <a href="{}?sin_madre=1">Asígnales su producto madre</a> '
+            'y luego recalcula los pronósticos.',
+            flujo.productos_creados, reverse("catalogo:productos_lista"),
+        ))
 
     registrar_actividad(
         empresa, request.user.username, _nombre_usuario(request),
@@ -181,7 +229,9 @@ def dashboard(request):
     if resultado is None:
         return pantalla_sin_datos(request)
 
-    return render(request, "predicciones/dashboard.html", contexto_dashboard(resultado))
+    return render(request, "predicciones/dashboard.html", {
+        **contexto_dashboard(resultado), **_contexto_madres(_empresa(request)),
+    })
 
 
 def _entero_o_none(valor):
@@ -255,10 +305,9 @@ def presupuesto(request):
     resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
-    return render(
-        request, "predicciones/presupuesto.html",
-        contexto_presupuesto(resultado, cargar_pedidos(empresa)),
-    )
+    return render(request, "predicciones/presupuesto.html", {
+        **contexto_presupuesto(resultado, cargar_pedidos(empresa)), **_contexto_madres(empresa),
+    })
 
 
 @login_required
@@ -278,10 +327,13 @@ def calendario(request):
 @require_GET
 def inventario(request):
     """Estado actual del inventario por producto."""
-    resultado = cargar_ultimo_resultado(_empresa(request))
+    empresa = _empresa(request)
+    resultado = cargar_ultimo_resultado(empresa)
     if resultado is None:
         return pantalla_sin_datos(request)
-    return render(request, "predicciones/inventario.html", contexto_inventario(resultado))
+    return render(request, "predicciones/inventario.html", {
+        **contexto_inventario(resultado), **_contexto_madres(empresa),
+    })
 
 
 @login_required

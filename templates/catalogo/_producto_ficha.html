@@ -1,0 +1,40 @@
+{# Ficha de un producto hijo: se usa en la página producto_detalle y, sola, dentro del modal. #}
+<div class="ficha-producto">
+    <div class="d-flex flex-wrap align-items-center mb-2">
+        <h4 class="mb-0 mr-2">{{ producto.codigo }}</h4>
+        {% if producto.habilitado %}<span class="badge badge-success">Habilitado</span>{% else %}<span class="badge badge-secondary">Deshabilitado</span>{% endif %}
+    </div>
+    <p class="text-muted">{{ producto.descripcion }}</p>
+    <table class="table table-sm mb-3">
+        <tbody>
+            <tr>
+                <th scope="row">Producto madre</th>
+                <td>
+                    {% if producto.modelo_producto %}
+                    <a href="{% url 'catalogo:modelo_detalle' producto.modelo_producto.codigo %}">{{ producto.modelo_producto.codigo }}</a>
+                    <small class="d-block text-muted">{{ producto.modelo_producto.descripcion }}</small>
+                    {% else %}
+                    <span class="badge badge-warning">Sin producto madre</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr><th scope="row">CUM</th><td>{{ producto.cum|default:"—" }}</td></tr>
+            <tr><th scope="row">Unidad de medida</th><td>{{ producto.unidad_medida|default:"—" }}</td></tr>
+            <tr><th scope="row">IUM</th><td>{{ producto.ium|default:"—" }}</td></tr>
+            <tr><th scope="row">Registro sanitario</th><td>{{ producto.registro_sanitario|default:"—" }}</td></tr>
+            <tr><th scope="row">Última modificación</th><td>{{ producto.actualizado|date:"Y-m-d H:i" }}</td></tr>
+        </tbody>
+    </table>
+    {% if es_admin %}
+    <div class="cat-botonera ficha-producto-acciones">
+        <a href="{% url 'catalogo:producto_editar' producto.pk %}{% if siguiente %}?next={{ siguiente|urlencode }}{% endif %}" class="cat-btn cat-btn--sm cat-btn--neutro"><i class="fa fa-pencil" aria-hidden="true"></i> Editar</a>
+        <form method="post" action="{% url 'catalogo:producto_toggle' producto.pk %}">
+            {% csrf_token %}
+            {% if siguiente %}<input type="hidden" name="next" value="{{ siguiente }}">{% endif %}
+            <button type="submit" class="cat-btn cat-btn--sm {% if producto.habilitado %}cat-btn--peligro{% else %}cat-btn--exito{% endif %}">
+                {% if producto.habilitado %}<i class="fa fa-ban" aria-hidden="true"></i> Deshabilitar{% else %}<i class="fa fa-check-circle" aria-hidden="true"></i> Habilitar{% endif %}
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>

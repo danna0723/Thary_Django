@@ -172,6 +172,14 @@
                                     <span class="nav-text">Panel técnico</span>
                                 </a>
                             </li>
+                            {% if es_salud %}
+                            <li class="{% if catalogo_activo %}active{% endif %}">
+                                <a href="{% url 'catalogo:productos_lista' %}" title="Catálogo sanitario">
+                                    <span class="nav-icon"><i class="fa fa-medkit"></i></span>
+                                    <span class="nav-text">Catálogo sanitario</span>
+                                </a>
+                            </li>
+                            {% endif %}
                             <li class="{% if vista_actual == 'usuarios:usuarios_nuevo' %}active{% endif %}">
                                 <a href="{% url 'usuarios:usuarios_nuevo' %}" title="Usuarios">
                                     <span class="nav-icon"><i class="fa fa-users"></i></span>

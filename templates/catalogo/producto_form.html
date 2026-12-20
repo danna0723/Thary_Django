@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block titulo %}{% if objeto %}Editar{% else %}Nuevo{% endif %} producto{% endblock %}
+{% block encabezado %}{% if objeto %}Editar {{ objeto.codigo }}{% else %}Nuevo producto{% endif %}{% endblock %}
+{% block titulo_pagina %}{% if objeto %}Editar producto {{ objeto.codigo }}{% else %}Nuevo producto{% endif %}{% endblock %}
+{% block subtitulo_pagina %}El código debe coincidir con el del CSV de ventas. Ejemplo: ACETAMINOFEN DOLEX dentro de ACETAMINOFEN.{% endblock %}
+
+{% block contenido %}{% localize off %}
+<div class="card">
+    <div class="card-block">
+        {% url 'catalogo:productos_lista' as cancelar %}
+        {% include "catalogo/_form.html" with cancelar=siguiente|default:cancelar %}
+    </div>
+</div>
+{% endlocalize %}{% endblock %}
