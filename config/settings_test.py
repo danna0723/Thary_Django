@@ -11,6 +11,11 @@ aisladas y reproducibles en cualquier máquina:
   - StaticFilesStorage simple: las plantillas no exigen collectstatic.
   - MD5PasswordHasher: PBKDF2 hace lentísimas las pruebas que crean usuarios.
   - SECRET_KEY fija: nunca depende del entorno de quien corre las pruebas.
+  - Sin ajustes HTTPS de producción: config.settings los activa cuando
+    DEBUG=False (que es el valor por defecto si no hay .env, como en CI). El
+    cliente de pruebas habla HTTP, así que la redirección a HTTPS y las
+    cookies seguras romperían las peticiones. Se desactivan siempre, haya o
+    no .env, para que la suite dé el mismo resultado en cualquier máquina.
 """
 
 import atexit
@@ -61,3 +66,13 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 # El asistente queda apagado (como en Flask) aunque el entorno lo active:
 # config/urls.py decide al importarse si enruta /asistente/mensaje.
 ASISTENTE_HABILITADO = False
+
+# Ajustes HTTPS de producción (ver config/settings.py) apagados: el cliente
+# de pruebas usa HTTP y no pasa por un proxy.
+SECURE_PROXY_SSL_HEADER = None
+SECURE_SSL_REDIRECT = False
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+SECURE_HSTS_SECONDS = 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False

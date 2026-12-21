@@ -8,6 +8,8 @@ por django.contrib.auth y core/permisos.py; la verificación de credenciales,
 por usuarios/backends.py.
 """
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from core.models import Empresa
@@ -74,10 +76,15 @@ def crear_usuario(nombre, username, email, password, rol=Usuario.EMPLEADO, empre
 
     if not nombre or not username or not email or not password:
         return None, "Todos los campos son obligatorios."
-    if len(password) < 6:
-        return None, "La contraseña debe tener al menos 6 caracteres."
     if rol not in (Usuario.ADMIN, Usuario.EMPLEADO):
         rol = Usuario.EMPLEADO
+    # Reglas de AUTH_PASSWORD_VALIDATORS (config/settings.py). Se pasa la
+    # cuenta aún sin guardar para que el validador de similitud compare la
+    # contraseña con su nombre, usuario y email.
+    try:
+        validate_password(password, user=Usuario(nombre=nombre, username=username, email=email))
+    except ValidationError as e:
+        return None, " ".join(e.messages)
     if Usuario.objects.filter(username__iexact=username).exists():
         return None, "Ese nombre de usuario ya está en uso."
     if Usuario.objects.filter(email__iexact=email).exists():

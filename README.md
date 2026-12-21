@@ -37,6 +37,7 @@ Requiere Python 3.12.
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
+Copy-Item .env.example .env            # DJANGO_DEBUG=True para desarrollo
 pip install -r requirements-dev.txt     # producción: requirements.txt
 python manage.py migrate
 python manage.py runserver
@@ -49,21 +50,72 @@ y no ve datos de negocio.
 
 ### Variables de entorno
 
-Todas están documentadas en [`.env.example`](.env.example). Sin ninguna
-definida, el proyecto arranca en modo desarrollo con SQLite. `settings.py`
-no lee `.env` automáticamente; para cargarlo en la sesión de PowerShell:
+Todas están documentadas en [`.env.example`](.env.example). `config/settings.py`
+carga el archivo `.env` de la raíz con `python-dotenv` (`override=False`): una
+variable ya definida en la terminal o en el servidor siempre manda sobre la
+del `.env`.
 
-```powershell
-Copy-Item .env.example .env   # y edita los valores
-Get-Content .env | Where-Object { $_ -match '^\s*[^#\s][^=]*=' } | ForEach-Object {
-    $nombre, $valor = $_ -split '=', 2
-    Set-Item -Path "env:$($nombre.Trim())" -Value $valor.Trim()
-}
+`DJANGO_DEBUG` vale **False** si no se define. Para desarrollo hace falta un
+`.env` con al menos:
+
+```dotenv
+DJANGO_DEBUG=True
+SECRET_KEY=una-clave-de-desarrollo
 ```
 
-En producción: `DJANGO_DEBUG=False`, `SECRET_KEY` propia y
-`DJANGO_ALLOWED_HOSTS` con el dominio real; para MySQL, `DB_HOST` y el resto
-de `DB_*`.
+Para crearlo desde la plantilla: `Copy-Item .env.example .env` y editar los
+valores. Sin `.env` (y sin variables en el entorno), `runserver` falla pidiendo
+`SECRET_KEY`, porque arranca en modo producción.
+
+### Producción (Railway u otro proxy HTTPS)
+
+Variables mínimas en el panel del servidor:
+
+| Variable | Valor |
+|---|---|
+| `DJANGO_DEBUG` | `False` (o no definirla) |
+| `SECRET_KEY` | clave propia: `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
+| `DJANGO_ALLOWED_HOSTS` | dominio real, p. ej. `thary.up.railway.app` |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | datos de MySQL |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | servidor SMTP |
+| `DEFAULT_FROM_EMAIL` | remitente de los correos |
+
+Con `DJANGO_DEBUG=False`, `settings.py` activa:
+
+- `SECURE_PROXY_SSL_HEADER` (confía en `X-Forwarded-Proto` del proxy) y
+  redirección a HTTPS (`DJANGO_SECURE_SSL_REDIRECT`, por defecto `True`).
+- Cookies de sesión y CSRF solo por HTTPS (`DJANGO_COOKIES_SEGURAS`, por
+  defecto `True`).
+- HSTS (`DJANGO_SECURE_HSTS_SECONDS`, por defecto `3600`; subirlo a
+  `31536000` cuando el HTTPS del dominio esté confirmado).
+- Correo por SMTP con las variables `EMAIL_*` (en desarrollo se imprime en la
+  consola).
+
+Para probar el modo producción en local sin HTTPS:
+
+```powershell
+$env:DJANGO_DEBUG="False"; $env:DJANGO_SECURE_SSL_REDIRECT="False"; $env:DJANGO_COOKIES_SEGURAS="False"
+python manage.py collectstatic --noinput
+python manage.py runserver --insecure   # --insecure: sirve los estáticos sin DEBUG
+```
+
+Revisión de despliegue (con las variables de producción definidas):
+
+```powershell
+python manage.py check --deploy
+```
+
+### Límites de tasa
+
+| Ruta | Límite | Clave |
+|---|---|---|
+| `/login`, `/registro` | 10 por minuto | IP |
+| `/procesar` (subir CSV) | 5 por minuto | usuario |
+| `/catalogo/recalcular/` | 5 por minuto | usuario |
+| `/asistente/mensaje` (si está habilitado) | 20 por minuto | usuario |
+
+Al pasarse, la respuesta es `429` con `Retry-After: 60`. Con varios procesos
+del servidor hace falta `REDIS_URL` para que el límite sea global.
 
 ## Pruebas
 

@@ -4,6 +4,9 @@
 # --- Framework web ---
 Django==6.1.4
 django-ratelimit==4.1.0
+# Carga el archivo .env local en config/settings.py (sin pisar las variables
+# ya definidas en el entorno del servidor).
+python-dotenv==1.2.4
 # Driver de MySQL (settings.py lo usa cuando DB_HOST está definido).
 mysqlclient==2.3.2
 # Opcional: solo si se define REDIS_URL (caché compartida para el límite de

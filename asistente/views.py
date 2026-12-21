@@ -6,6 +6,7 @@ import json
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+from django_ratelimit.decorators import ratelimit
 
 from asistente.services import AsistenteNoDisponibleError, preguntar_asistente
 
@@ -30,7 +31,13 @@ def _limpiar_historial(historial_crudo):
     return limpio
 
 
+# Cada pregunta ocupa al modelo local (Ollama) varios segundos: 20 por minuto
+# por usuario alcanza para conversar y evita que alguien sature el LLM. Al
+# pasarse, handler403 (core.views.limite_excedido) responde 429 con
+# Retry-After. Solo aplica si el asistente está habilitado (si no, la ruta
+# ni existe; ver config/urls.py).
 @login_required
+@ratelimit(key="user_or_ip", rate="20/m", method="POST", block=True)
 @require_POST
 def mensaje(request):
     try:

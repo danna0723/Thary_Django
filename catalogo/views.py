@@ -20,6 +20,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
+from django_ratelimit.decorators import ratelimit
 
 from catalogo.forms import ModeloProductoForm, ProductoForm, ProductoHijoForm
 from catalogo.models import ModeloProducto, Producto
@@ -317,8 +318,11 @@ def _contexto_pronostico(madre):
 
 # --- Recálculo ----------------------------------------------------------------
 
+# Recalcular vuelve a correr todo el pipeline: mismo límite que /procesar
+# (5 por minuto por usuario, 429 con Retry-After al pasarse).
 @admin_required
 @solo_salud
+@ratelimit(key="user_or_ip", rate="5/m", method="POST", block=True)
 @require_POST
 def recalcular(request):
     """Vuelve a correr el flujo de dos niveles con el último CSV subido y los

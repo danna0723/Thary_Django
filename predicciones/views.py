@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils._os import safe_join
 from django.views.decorators.http import require_GET, require_POST
+from django_ratelimit.decorators import ratelimit
 
 from catalogo.models import ModeloProducto, Producto
 from catalogo.services import madres_por_codigo
@@ -33,6 +34,7 @@ from predicciones.services.almacenamiento import (
     guardar_csv_subido,
     rutas_resultado,
 )
+from predicciones.forms import SubidaCSVForm
 from predicciones.presentacion import (
     contexto_calendario,
     contexto_dashboard,
@@ -45,13 +47,6 @@ from predicciones.services.persistencia import cargar_ultima_corrida
 from predicciones.services.prediccion.combinacion import evaluar_combinacion
 
 logger = logging.getLogger(__name__)
-
-EXTENSIONES_PERMITIDAS = {"csv"}
-
-
-def extension_permitida(nombre_archivo):
-    return "." in nombre_archivo and nombre_archivo.rsplit(".", 1)[1].lower() in EXTENSIONES_PERMITIDAS
-
 
 def cargar_ultimo_resultado(empresa):
     """Última corrida de la empresa (o None) más "archivos": rutas a disco
@@ -117,51 +112,32 @@ def dominio(request):
     return redirect("predicciones:index")
 
 
+# Cada corrida del pipeline entrena modelos durante varios segundos: 5 por
+# minuto por usuario deja margen para corregir un CSV y reintentar, pero corta
+# envíos repetidos (doble clic, scripts) que saturarían el servidor. Va debajo
+# de @admin_required para contar solo a admins con sesión; al pasarse,
+# handler403 (core.views.limite_excedido) responde 429 con Retry-After.
 @admin_required
+@ratelimit(key="user_or_ip", rate="5/m", method="POST", block=True)
 @require_POST
 def procesar(request):
     empresa = request.empresa
-    archivo = request.FILES.get("archivo")
-
-    if archivo is None or not archivo.name:
-        messages.error(request, "Debes seleccionar un archivo CSV antes de continuar.")
-        return redirect("predicciones:index")
-
-    if not extension_permitida(archivo.name):
-        messages.error(request, "El archivo debe tener extensión .csv")
-        return redirect("predicciones:index")
-
-    if archivo.size > settings.MAX_UPLOAD_MB * 1024 * 1024:
-        messages.error(
-            request, f"El archivo supera el límite de {settings.MAX_UPLOAD_MB} MB. Sube un CSV más pequeño."
-        )
+    form = SubidaCSVForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, form.primer_error())
         return redirect("predicciones:index")
 
     try:
-        ruta_csv = guardar_csv_subido(empresa, archivo)
+        ruta_csv = guardar_csv_subido(empresa, form.cleaned_data["archivo"])
     except ValueError as e:
         messages.error(request, str(e))
         return redirect("predicciones:index")
 
     # Presupuesto y horizonte son opcionales: vacío o inválido no bloquea la
-    # subida, ejecutar_sistema cae a su valor por defecto.
-    presupuesto = None
-    presupuesto_texto = request.POST.get("presupuesto", "").strip()
-    if presupuesto_texto:
-        try:
-            presupuesto = float(presupuesto_texto)
-            if presupuesto <= 0:
-                presupuesto = None
-        except ValueError:
-            presupuesto = None
-
-    horizonte_meses = None
-    horizonte_texto = request.POST.get("horizonte_meses", "").strip()
-    if horizonte_texto:
-        try:
-            horizonte_meses = int(horizonte_texto)
-        except ValueError:
-            horizonte_meses = None
+    # subida (el formulario los deja en None y el pipeline usa su valor por
+    # defecto).
+    presupuesto = form.cleaned_data["presupuesto"]
+    horizonte_meses = form.cleaned_data["horizonte_meses"]
 
     try:
         # En el dominio salud corre el flujo de dos niveles (detalle por

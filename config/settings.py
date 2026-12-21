@@ -3,16 +3,25 @@ Configuración del proyecto Django (migración del sistema Flask de
 predicción de demanda e inventario).
 
 Todo lo sensible o dependiente de la instalación (clave secreta, base de
-datos, hosts) se lee de variables de entorno, igual que en Flask
+datos, hosts, correo) se lee de variables de entorno, igual que en Flask
 (app/__init__.py y app/services/db.py): nunca queda escrito en el código.
+
+En local, esas variables pueden venir de un archivo .env en la raíz del
+proyecto (ignorado por Git; ver .env.example). En el servidor (p. ej.
+Railway) se definen en su panel y siempre mandan sobre el .env.
 """
 
 import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# override=False: una variable ya definida en el entorno (la del servidor o la
+# de la terminal) nunca se pisa con la del .env. Si no hay .env, no hace nada.
+load_dotenv(BASE_DIR / ".env", override=False)
 
 
 def _env_bool(nombre, por_defecto=False):
@@ -22,9 +31,19 @@ def _env_bool(nombre, por_defecto=False):
     return valor.strip().lower() in ("1", "true", "si", "sí", "yes", "on")
 
 
+def _env_int(nombre, por_defecto):
+    """Entero del entorno; si falta o está vacía (p. ej. "EMAIL_PORT=" copiado
+    de .env.example sin rellenar), el valor por defecto."""
+    valor = (os.environ.get(nombre) or "").strip()
+    return int(valor) if valor else por_defecto
+
+
 # --- Seguridad básica ---------------------------------------------------
 
-DEBUG = _env_bool("DJANGO_DEBUG", True)
+# Apagado salvo que se pida explícitamente (DJANGO_DEBUG=True, que el .env
+# local de desarrollo ya trae): un servidor sin configurar nunca muestra
+# trazas ni datos internos.
+DEBUG = _env_bool("DJANGO_DEBUG", False)
 
 # La sesión firma quién es el usuario y a qué empresa pertenece: quien
 # conozca esta clave puede fabricar sesiones. En producción (DEBUG=False)
@@ -126,13 +145,21 @@ AUTH_USER_MODEL = "usuarios.Usuario"
 # mayúsculas (como verificar_credenciales en Flask).
 AUTHENTICATION_BACKENDS = ["usuarios.backends.UsernameOEmailBackend"]
 
-# Flask solo exigía 6 caracteres mínimos (app/services/auth.py); se
-# mantiene la misma regla para no cambiar el comportamiento del registro.
+# Validadores estándar de Django (usuarios/services.py:crear_usuario los
+# aplica con validate_password en el registro y al crear cuentas). Flask solo
+# exigía 6 caracteres; ahora: mínimo 8, que no se parezca al nombre, usuario
+# o email, que no sea una contraseña común ni solo números.
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-        "OPTIONS": {"min_length": 6},
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("username", "nombre", "email")},
     },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 LOGIN_URL = "usuarios:login"
@@ -246,11 +273,57 @@ LOGGING = {
 
 
 # --- Correo -------------------------------------------------------------
+# Django 6.1 configura el correo con MAILERS (reemplaza a EMAIL_BACKEND). En
+# desarrollo los correos se imprimen en la consola; en producción se envían
+# por SMTP con los datos del entorno (ver el bloque de producción más abajo).
+# En las pruebas Django lo cambia solo a locmem.
 
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "webmaster@localhost"
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+
+# --- Producción (DEBUG=False) --------------------------------------------
+# Pensado para correr detrás de un proxy HTTPS (Railway, Render, nginx): el
+# proxy termina TLS y avisa con X-Forwarded-Proto. Cada ajuste se puede
+# apagar por entorno para probar el modo producción en local sin HTTPS
+# (p. ej. DJANGO_SECURE_SSL_REDIRECT=False y DJANGO_COOKIES_SEGURAS=False).
+
+if not DEBUG:
+    # Solo es seguro si el proxy SIEMPRE fija (o borra) esta cabecera; así
+    # lo hacen Railway y Render. Sin proxy, un cliente podría falsificarla.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = _env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+
+    # Cookies de sesión y CSRF solo por HTTPS.
+    SESSION_COOKIE_SECURE = _env_bool("DJANGO_COOKIES_SEGURAS", True)
+    CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+
+    # HSTS: el navegador recordará usar solo HTTPS durante este tiempo. Se
+    # arranca con 1 hora (fácil de revertir si algo del HTTPS falla); una vez
+    # confirmado el despliegue, subirlo a 31536000 (1 año).
+    SECURE_HSTS_SECONDS = _env_int("DJANGO_SECURE_HSTS_SECONDS", 3600)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", True)
+    SECURE_HSTS_PRELOAD = _env_bool("DJANGO_SECURE_HSTS_PRELOAD", False)
+
+    # Correo real por SMTP. EMAIL_HOST es obligatorio para enviar; los
+    # demás tienen valores por defecto de un SMTP con STARTTLS (puerto 587).
+    MAILERS = {
+        "default": {
+            "BACKEND": os.environ.get("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": os.environ.get("EMAIL_HOST") or "localhost",
+                "port": _env_int("EMAIL_PORT", 587),
+                "username": os.environ.get("EMAIL_HOST_USER", ""),
+                "password": os.environ.get("EMAIL_HOST_PASSWORD", ""),
+                "use_tls": _env_bool("EMAIL_USE_TLS", True),
+                "timeout": _env_int("EMAIL_TIMEOUT", 10),
+            },
+        },
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
